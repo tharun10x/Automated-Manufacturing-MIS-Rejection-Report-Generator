@@ -1,0 +1,67 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: mis-backend
+  # Default profile = H2 file database (no install needed). Use profile "postgres" for PostgreSQL.
+  datasource:
+    url: jdbc:h2:file:./data/misdb;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;AUTO_SERVER=TRUE
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate.jdbc.batch_size: 500
+      hibernate.order_inserts: true
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 50MB
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+  mail:
+    host: localhost
+    port: 1025   # MailHog SMTP (see docker-compose.yml)
+
+mis:
+  company-name: "Plant MIS"
+  plant-name: "Foundry & Machine Shop"
+  storage-dir: ./storage/reports
+  cors-origins: http://localhost:5173
+  schedule:
+    enabled: true
+    zone: Asia/Kolkata
+    weekly-cron: "0 0 9 * * MON"     # every Monday 09:00 -> previous Mon-Sun
+    monthly-cron: "0 0 9 2 * *"      # 2nd of every month 09:00 -> previous month
+  mail:
+    enabled: false                   # set true once SMTP / MailHog is running
+    from: mis-reports@plant.local
+  alerts:
+    rejection-threshold-pct: 5.0     # parts above this are highlighted in reports
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+---
+spring:
+  config:
+    activate:
+      on-profile: postgres
+  datasource:
+    url: jdbc:postgresql://localhost:5432/misdb
+    username: mis
+    password: mis
+  h2:
+    console:
+      enabled: false

@@ -1,0 +1,19 @@
+# Java / Maven
+backend/target/
+backend/data/
+backend/storage/
+*.class
+
+# Node
+frontend/node_modules/
+frontend/dist/
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Python
+__pycache__/
