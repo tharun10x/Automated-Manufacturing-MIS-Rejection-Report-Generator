@@ -1,0 +1,55 @@
+/* Sakthi Auto Manufacturing MIS · tokens. Source of truth: design.md at the repo root. */
+:root {
+  /* shared scale (Hallmark scaffold, app range 1.2) */
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
+  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.2rem; --text-xl: 1.44rem; --text-2xl: 1.728rem; --text-3xl: 2.074rem;
+  --text-display-s: 1.44rem; --text-display: 1.728rem; --text-section: 1.2rem; --text-title: 1rem; --text-lead: 1rem;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
+  --container: 1440px; --gutter: 32px; --gap-columns: 16px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
+  --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
+  --control-h: 36px; --topbar-h: 56px;
+
+  /* surfaces and text */
+  --color-paper: oklch(97.0% 0.001 0);          /* #F5F5F4 page */
+  --color-paper-2: oklch(100% 0 0);             /* #FFFFFF panels, tables */
+  --color-paper-3: oklch(94.1% 0.002 0);        /* #ECEBEA toolbars, row hover */
+  --color-ink: oklch(26.9% 0 0);                /* #262626 */
+  --color-ink-2: oklch(40.5% 0 0);              /* #494949 company charcoal */
+  --color-muted: oklch(48.5% 0 0);              /* #5F5F5F */
+  --color-rule: oklch(88.2% 0 0);               /* #D8D8D8 logo grey */
+  --color-field: oklch(61.7% 0 0);              /* #858585 input borders */
+
+  /* top bar */
+  --color-chrome: oklch(34.8% 0 0);             /* #3A3A3A */
+  --color-chrome-ink: oklch(100% 0 0);          /* #FFFFFF */
+  --color-chrome-muted: oklch(88.2% 0 0);       /* #D8D8D8 */
+
+  /* brand */
+  --color-accent: oklch(75.9% 0.177 60.6);      /* #FF9100 logo orange */
+  --color-accent-ink: oklch(26.9% 0 0);         /* #262626 text on orange */
+  --color-brand-rule: oklch(72.5% 0.185 48.5);  /* #FF7B21 rule under top bar */
+  --color-accent-text: oklch(50.6% 0.126 54.6); /* #9A4D00 links on light */
+  --color-accent-soft: oklch(96.5% 0.027 72.8); /* #FFF1E0 selected row */
+  --color-focus: oklch(25.2% 0.096 261.1);      /* #041E4F company navy */
+
+  /* state */
+  --color-good: oklch(46.7% 0.116 148.1);  --color-good-bg: oklch(95.9% 0.017 153.6);
+  --color-warn: oklch(47.1% 0.099 76.3);   --color-warn-bg: oklch(97.2% 0.043 94.1);
+  --color-bad: oklch(50.0% 0.182 29.5);    --color-bad-bg: oklch(95.6% 0.019 25.6);
+  --color-error: var(--color-bad); --color-success: var(--color-good);
+
+  /* charts (read by DashboardPage through getComputedStyle) */
+  --chart-planned: oklch(88.2% 0 0);            /* #D8D8D8 */
+  --chart-produced: oklch(40.5% 0 0);           /* #494949, also Pareto bars */
+  --chart-line: #D66F00;                        /* rejection % and cumulative % */
+  --chart-limit: oklch(50.0% 0.182 29.5);       /* #B42318 dashed limit */
+
+  --font-display: "Barlow", system-ui, sans-serif;
+  --font-body: "Karla", system-ui, sans-serif;
+  --font-outlier: var(--font-body);
+  --font-code: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --display-weight: 600; --tracking-display: 0;
+
+  --radius-card: 4px; --radius-control: 3px; --radius-pill: 2px; --rule-hair: 1px; --rule-brand: 3px; --shadow-card: none;
+}

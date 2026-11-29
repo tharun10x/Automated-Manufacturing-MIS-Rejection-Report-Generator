@@ -4,6 +4,10 @@ import com.sakthi.mis.report.ReportDocument.Kpi;
 import com.sakthi.mis.report.ReportDocument.Section;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.ss.util.CellRangeAddress;
+import org.apache.poi.xssf.usermodel.DefaultIndexedColorMap;
+import org.apache.poi.xssf.usermodel.XSSFCellStyle;
+import org.apache.poi.xssf.usermodel.XSSFColor;
+import org.apache.poi.xssf.usermodel.XSSFFont;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Component;
 
@@ -142,31 +146,44 @@ public class ExcelReportWriter {
         return clean.length() > 31 ? clean.substring(0, 31) : clean;
     }
 
-    /** All cell styles in one place so the report look can be changed here only. */
+    /** All cell styles in one place so the report look can be changed here only. Colours follow design.md (Exports). */
     private static final class Styles {
+        private static final XSSFColor CHARCOAL = rgb(0x3A, 0x3A, 0x3A);   // header fill, title and headings
+        private static final XSSFColor HEADER_INK = rgb(0xFF, 0xFF, 0xFF); // header text
+        private static final XSSFColor TITLE_RULE = rgb(0xFF, 0x7B, 0x21); // rule under the title
+        private static final XSSFColor MUTED = rgb(0x5F, 0x5F, 0x5F);
+        private static final XSSFColor BORDER = rgb(0xD8, 0xD8, 0xD8);
+        private static final XSSFColor ALERT_FG = rgb(0xB4, 0x23, 0x18);
+        private static final XSSFColor ALERT_BG = rgb(0xFD, 0xEC, 0xEA);
+        private static final XSSFColor BLACK = rgb(0x00, 0x00, 0x00);
+
         final CellStyle company, title, heading, muted, body, header, kpiLabel, kpiValue, kpiAlert;
         final CellStyle text, integer, amount, pct, date, textAlert, intAlert, amountAlert, pctAlert, dateAlert;
 
-        Styles(Workbook wb) {
+        Styles(XSSFWorkbook wb) {
             DataFormat fmt = wb.createDataFormat();
-            company = font(wb, 12, true, IndexedColors.GREY_80_PERCENT);
-            title = font(wb, 16, true, IndexedColors.DARK_BLUE);
-            heading = font(wb, 12, true, IndexedColors.DARK_BLUE);
-            muted = font(wb, 9, false, IndexedColors.GREY_50_PERCENT);
-            body = font(wb, 10, false, IndexedColors.BLACK);
-            kpiLabel = font(wb, 9, false, IndexedColors.GREY_50_PERCENT);
-            kpiValue = font(wb, 13, true, IndexedColors.BLACK);
-            kpiAlert = font(wb, 13, true, IndexedColors.RED);
+            company = font(wb, 12, true, MUTED);
+            XSSFCellStyle t = font(wb, 16, true, CHARCOAL);
+            t.setBorderBottom(BorderStyle.MEDIUM);
+            t.setBottomBorderColor(TITLE_RULE);
+            title = t;
+            heading = font(wb, 12, true, CHARCOAL);
+            muted = font(wb, 9, false, MUTED);
+            body = font(wb, 10, false, BLACK);
+            kpiLabel = font(wb, 9, false, MUTED);
+            kpiValue = font(wb, 13, true, BLACK);
+            kpiAlert = font(wb, 13, true, ALERT_FG);
 
-            header = wb.createCellStyle();
-            Font hf = wb.createFont();
+            XSSFCellStyle h = wb.createCellStyle();
+            XSSFFont hf = wb.createFont();
             hf.setBold(true);
-            hf.setColor(IndexedColors.WHITE.getIndex());
-            header.setFont(hf);
-            header.setFillForegroundColor(IndexedColors.DARK_BLUE.getIndex());
-            header.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-            header.setWrapText(true);
-            border(header);
+            hf.setColor(HEADER_INK);
+            h.setFont(hf);
+            h.setFillForegroundColor(CHARCOAL);
+            h.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+            h.setWrapText(true);
+            border(h);
+            header = h;
 
             text = cellStyle(wb, null, false);
             integer = cellStyle(wb, fmt.getFormat("#,##0"), false);
@@ -180,36 +197,43 @@ public class ExcelReportWriter {
             dateAlert = cellStyle(wb, fmt.getFormat("dd-mmm-yyyy"), true);
         }
 
-        private static CellStyle font(Workbook wb, int size, boolean bold, IndexedColors color) {
-            CellStyle s = wb.createCellStyle();
-            Font f = wb.createFont();
+        private static XSSFColor rgb(int r, int g, int b) {
+            return new XSSFColor(new byte[] {(byte) r, (byte) g, (byte) b}, new DefaultIndexedColorMap());
+        }
+
+        private static XSSFCellStyle font(XSSFWorkbook wb, int size, boolean bold, XSSFColor color) {
+            XSSFCellStyle s = wb.createCellStyle();
+            XSSFFont f = wb.createFont();
             f.setFontHeightInPoints((short) size);
             f.setBold(bold);
-            f.setColor(color.getIndex());
+            f.setColor(color);
             s.setFont(f);
             return s;
         }
 
-        private static CellStyle cellStyle(Workbook wb, Short format, boolean alert) {
-            CellStyle s = wb.createCellStyle();
+        private static CellStyle cellStyle(XSSFWorkbook wb, Short format, boolean alert) {
+            XSSFCellStyle s = wb.createCellStyle();
             if (format != null) s.setDataFormat(format);
             if (alert) {
-                s.setFillForegroundColor(IndexedColors.ROSE.getIndex());
+                XSSFFont f = wb.createFont();
+                f.setColor(ALERT_FG);
+                s.setFont(f);
+                s.setFillForegroundColor(ALERT_BG);
                 s.setFillPattern(FillPatternType.SOLID_FOREGROUND);
             }
             border(s);
             return s;
         }
 
-        private static void border(CellStyle s) {
+        private static void border(XSSFCellStyle s) {
             s.setBorderBottom(BorderStyle.THIN);
             s.setBorderTop(BorderStyle.THIN);
             s.setBorderLeft(BorderStyle.THIN);
             s.setBorderRight(BorderStyle.THIN);
-            s.setBottomBorderColor(IndexedColors.GREY_25_PERCENT.getIndex());
-            s.setTopBorderColor(IndexedColors.GREY_25_PERCENT.getIndex());
-            s.setLeftBorderColor(IndexedColors.GREY_25_PERCENT.getIndex());
-            s.setRightBorderColor(IndexedColors.GREY_25_PERCENT.getIndex());
+            s.setBottomBorderColor(BORDER);
+            s.setTopBorderColor(BORDER);
+            s.setLeftBorderColor(BORDER);
+            s.setRightBorderColor(BORDER);
         }
     }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import ReactECharts from 'echarts-for-react'
 import { api, fmt, iso, type Dashboard, type Department, type Product } from '../api'
 
@@ -37,6 +37,31 @@ function presetRange(p: Preset, anchor: Date): [string, string] {
 
 const THRESHOLD = 5 // % rejection highlighted; matches mis.alerts.rejection-threshold-pct
 
+/** ECharts cannot read CSS variables: resolve the chart tokens once, as rgb() strings zrender can parse. */
+function readChartTokens() {
+  const css = getComputedStyle(document.documentElement)
+  const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+  const rgb = (name: string) => {
+    const value = css.getPropertyValue(name).trim()
+    if (!ctx || !value) return value
+    ctx.clearRect(0, 0, 1, 1)
+    ctx.fillStyle = value
+    ctx.fillRect(0, 0, 1, 1)
+    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data
+    return `rgb(${r}, ${g}, ${b})`
+  }
+  return {
+    planned: rgb('--chart-planned'),
+    produced: rgb('--chart-produced'),
+    line: rgb('--chart-line'),
+    limit: rgb('--chart-limit'),
+    grid: rgb('--color-rule'),
+    axis: rgb('--color-muted'),
+    ink: rgb('--color-ink'),
+    font: css.getPropertyValue('--font-body').trim(),
+  }
+}
+
 export default function DashboardPage({ latestDate }: { latestDate: string | null }) {
   const anchor = useMemo(() => (latestDate ? new Date(latestDate) : new Date(Date.now() - 864e5)), [latestDate])
   const [preset, setPreset] = useState<Preset>('30d')
@@ -66,7 +91,7 @@ export default function DashboardPage({ latestDate }: { latestDate: string | nul
 
   return (
     <div className="stack">
-      <section className="card filters">
+      <section className="toolbar" aria-label="Filters">
         <label>Period
           <select value={preset} onChange={e => setPreset(e.target.value as Preset)}>
             {PRESETS.map(p => <option key={p.key} value={p.key}>{p.label}</option>)}
@@ -83,15 +108,15 @@ export default function DashboardPage({ latestDate }: { latestDate: string | nul
         <label>Part
           <select value={part} onChange={e => setPart(e.target.value)}>
             <option value="">All parts</option>
-            {products.map(p => <option key={p.partNo} value={p.partNo}>{p.partNo} · {p.name}</option>)}
+            {products.map(p => <option key={p.partNo} value={p.partNo}>{p.partNo}, {p.name}</option>)}
           </select>
         </label>
-        {(dept || part) && <button className="btn ghost" onClick={() => { setDept(''); setPart('') }}>Clear filters</button>}
-        {loading && <span className="muted">Loading…</span>}
+        {(dept || part) && <button type="button" className="btn" onClick={() => { setDept(''); setPart('') }}>Clear filters</button>}
+        <span className="status muted small" role="status">{loading ? 'Loading…' : ''}</span>
       </section>
 
-      {error && <div className="banner banner-bad">{error}</div>}
-      {data && <DashboardBody data={data} onPickPart={setPart} dept={dept} />}
+      {error && <div className="banner banner-bad" role="alert">{error}</div>}
+      {data && <DashboardBody data={data} onPickPart={setPart} dept={dept} selectedPart={part} />}
     </div>
   )
 }
@@ -103,18 +128,20 @@ function delta(now: number, before: number, unit: 'pts' | '%', goodWhenDown: boo
   return <span className={good ? 'delta good' : 'delta bad'}>{d >= 0 ? '▲' : '▼'} {Math.abs(d).toFixed(unit === 'pts' ? 2 : 1)}{unit === 'pts' ? ' pts' : '%'} vs prev</span>
 }
 
-function DashboardBody({ data, onPickPart, dept }: { data: Dashboard; onPickPart: (p: string) => void; dept: string }) {
+function DashboardBody({ data, onPickPart, dept, selectedPart }: { data: Dashboard; onPickPart: (p: string) => void; dept: string; selectedPart: string }) {
+  const c = useMemo(readChartTokens, [])
+  const axisText = { color: c.axis, fontFamily: c.font }
   const showMachines = dept === 'MCS'
   const { production: p, quality: q, previousQuality: pq, previousProduction: pp } = data
   const yieldPct = p.pouredKg ? (q.goodKg * 100) / p.pouredKg : 0
 
-  const tiles = [
+  const tiles: { label: string; value: string; alert?: boolean; note?: string; extra?: ReactNode }[] = [
     { label: 'Produced', value: fmt.int(p.produced), extra: delta(p.produced, pp.produced, '%', false) },
-    { label: 'Plan achievement', value: fmt.pct(p.achievementPct), alert: p.achievementPct < 90 && p.planned > 0 },
+    { label: 'Plan achievement', value: fmt.pct(p.achievementPct), alert: p.achievementPct < 90 && p.planned > 0, note: 'Under 90%' },
     { label: 'Metal poured', value: dept === 'MCS' ? 'Foundry only' : fmt.tonnes(p.pouredKg) },
     // Yield = good casting weight / metal poured; only meaningful for the foundry on its own
     { label: 'Casting yield', value: dept === 'FDY' && p.pouredKg ? fmt.pct(yieldPct) : 'Foundry only' },
-    { label: 'Rejection %', value: fmt.pct(q.rejectionPct), alert: q.rejectionPct > THRESHOLD, extra: delta(q.rejectionPct, pq.rejectionPct, 'pts', true) },
+    { label: 'Rejection %', value: fmt.pct(q.rejectionPct), alert: q.rejectionPct > THRESHOLD, note: `Over ${THRESHOLD}% limit`, extra: delta(q.rejectionPct, pq.rejectionPct, 'pts', true) },
     { label: 'Rejected qty', value: fmt.int(q.rejected) },
     { label: 'Rejection PPM', value: fmt.int(q.ppm) },
     { label: 'Cost of rejection', value: fmt.money(q.cost), extra: delta(q.cost, pq.cost, '%', true) },
@@ -122,21 +149,26 @@ function DashboardBody({ data, onPickPart, dept }: { data: Dashboard; onPickPart
 
   const days = data.daily.filter(d => d.planned || d.inspected)
   const trendOption = {
+    textStyle: { fontFamily: c.font, color: c.ink },
     tooltip: { trigger: 'axis' },
-    legend: { data: ['Planned', 'Produced', 'Rejection %'], bottom: 0 },
+    legend: { data: ['Planned', 'Produced', 'Rejection %'], bottom: 0, textStyle: axisText },
     grid: { left: 48, right: 48, top: 24, bottom: 48 },
-    xAxis: { type: 'category', data: days.map(d => d.date.slice(5)) },
+    xAxis: { type: 'category', data: days.map(d => d.date.slice(5)), axisLabel: axisText, axisLine: { lineStyle: { color: c.grid } } },
     yAxis: [
-      { type: 'value', name: 'Qty', splitLine: { lineStyle: { color: '#eef0f3' } } },
-      { type: 'value', name: 'Rej %', axisLabel: { formatter: '{value}%' }, splitLine: { show: false } },
+      { type: 'value', name: 'Qty', nameTextStyle: axisText, axisLabel: axisText, splitLine: { lineStyle: { color: c.grid } } },
+      { type: 'value', name: 'Rej %', nameTextStyle: axisText, axisLabel: { ...axisText, formatter: '{value}%' }, splitLine: { show: false } },
     ],
     series: [
-      { name: 'Planned', type: 'bar', data: days.map(d => d.planned), itemStyle: { color: '#c9d6e8' } },
-      { name: 'Produced', type: 'bar', data: days.map(d => d.produced), itemStyle: { color: '#1f3a5f' } },
+      { name: 'Planned', type: 'bar', data: days.map(d => d.planned), itemStyle: { color: c.planned } },
+      { name: 'Produced', type: 'bar', data: days.map(d => d.produced), itemStyle: { color: c.produced } },
       {
         name: 'Rejection %', type: 'line', yAxisIndex: 1, smooth: true, symbol: 'none',
-        data: days.map(d => d.rejectionPct), itemStyle: { color: '#d9480f' },
-        markLine: { silent: true, symbol: 'none', data: [{ yAxis: THRESHOLD }], lineStyle: { type: 'dashed', color: '#d9480f' }, label: { formatter: `${THRESHOLD}% limit`, position: 'insideEndTop' } },
+        data: days.map(d => d.rejectionPct), itemStyle: { color: c.line }, lineStyle: { width: 2 },
+        markLine: {
+          silent: true, symbol: 'none', data: [{ yAxis: THRESHOLD }],
+          lineStyle: { type: 'dashed', color: c.limit },
+          label: { formatter: `${THRESHOLD}% limit`, position: 'insideEndTop', color: c.limit, fontFamily: c.font },
+        },
       },
     ],
   }
@@ -144,16 +176,17 @@ function DashboardBody({ data, onPickPart, dept }: { data: Dashboard; onPickPart
   let cum = 0
   const paretoTop = data.pareto.slice(0, 10)
   const paretoOption = {
+    textStyle: { fontFamily: c.font, color: c.ink },
     tooltip: { trigger: 'axis' },
     grid: { left: 48, right: 48, top: 24, bottom: 64 },
-    xAxis: { type: 'category', data: paretoTop.map(d => d.description), axisLabel: { interval: 0, rotate: 30 } },
+    xAxis: { type: 'category', data: paretoTop.map(d => d.description), axisLabel: { ...axisText, interval: 0, rotate: 30 }, axisLine: { lineStyle: { color: c.grid } } },
     yAxis: [
-      { type: 'value', name: 'Rejected', splitLine: { lineStyle: { color: '#eef0f3' } } },
-      { type: 'value', name: 'Cum %', max: 100, axisLabel: { formatter: '{value}%' }, splitLine: { show: false } },
+      { type: 'value', name: 'Rejected', nameTextStyle: axisText, axisLabel: axisText, splitLine: { lineStyle: { color: c.grid } } },
+      { type: 'value', name: 'Cum %', max: 100, nameTextStyle: axisText, axisLabel: { ...axisText, formatter: '{value}%' }, splitLine: { show: false } },
     ],
     series: [
-      { name: 'Rejected', type: 'bar', data: paretoTop.map(d => d.rejected), itemStyle: { color: '#1f3a5f' } },
-      { name: 'Cumulative %', type: 'line', yAxisIndex: 1, symbolSize: 6, itemStyle: { color: '#d9480f' },
+      { name: 'Rejected', type: 'bar', data: paretoTop.map(d => d.rejected), itemStyle: { color: c.produced } },
+      { name: 'Cumulative %', type: 'line', yAxisIndex: 1, symbolSize: 6, itemStyle: { color: c.line },
         data: paretoTop.map(d => { cum += d.rejected; return q.rejected ? +(cum * 100 / q.rejected).toFixed(1) : 0 }) },
     ],
   }
@@ -162,29 +195,35 @@ function DashboardBody({ data, onPickPart, dept }: { data: Dashboard; onPickPart
 
   return (
     <>
-      <section className="tiles">
+      <dl className="figures" aria-label="Key figures">
         {tiles.map(t => (
-          <div key={t.label} className={t.alert ? 'tile alert' : 'tile'}>
-            <div className="tile-label">{t.label}</div>
-            <div className="tile-value">{t.value}</div>
-            <div className="tile-extra">{t.extra}</div>
+          <div key={t.label} className={t.alert ? 'figure-cell alert' : 'figure-cell'}>
+            <dt>{t.label}</dt>
+            <dd className={t.value === 'Foundry only' ? 'figure-value is-na' : 'figure-value'}>{t.value}</dd>
+            <dd className="figure-extra">
+              {t.alert && t.note && <span className="alert-note">{t.note}</span>}
+              {t.extra}
+            </dd>
           </div>
         ))}
-      </section>
+      </dl>
 
       <section className="grid-2">
-        <div className="card">
-          <h3>Daily production and rejection</h3>
-          {days.length ? <ReactECharts option={trendOption} style={{ height: 300 }} notMerge /> : <Empty />}
+        <div className="panel">
+          <div className="panel-head"><h2>Daily production and rejection</h2></div>
+          <div className="chart">{days.length ? <ReactECharts option={trendOption} style={{ height: 300 }} notMerge /> : <Empty />}</div>
         </div>
-        <div className="card">
-          <h3>Defect Pareto</h3>
-          {paretoTop.length ? <ReactECharts option={paretoOption} style={{ height: 300 }} notMerge /> : <Empty />}
+        <div className="panel">
+          <div className="panel-head"><h2>Defect Pareto</h2></div>
+          <div className="chart">{paretoTop.length ? <ReactECharts option={paretoOption} style={{ height: 300 }} notMerge /> : <Empty />}</div>
         </div>
       </section>
 
-      <section className="card">
-        <h3>Product-wise <span className="muted small">click a row to drill into that part · red = rejection above {THRESHOLD}%</span></h3>
+      <section className="panel">
+        <div className="panel-head">
+          <h2>Product-wise</h2>
+          <p className="note">Click a row to drill into that part. Rows in red have rejection above {THRESHOLD}%.</p>
+        </div>
         <div className="table-wrap">
           <table>
             <thead><tr>
@@ -192,22 +231,31 @@ function DashboardBody({ data, onPickPart, dept }: { data: Dashboard; onPickPart
               <th className="num">Inspected</th><th className="num">Rejected</th><th className="num">Rej %</th><th className="num">Cost</th>
             </tr></thead>
             <tbody>
-              {products.map(r => (
-                <tr key={r.partNo} className={r.rejectionPct > THRESHOLD ? 'row-alert clickable' : 'clickable'} onClick={() => onPickPart(r.partNo)}>
-                  <td>{r.partNo}</td><td>{r.name}</td><td className="num">{fmt.int(r.planned)}</td><td className="num">{fmt.int(r.produced)}</td>
-                  <td className="num">{fmt.pct(r.achievementPct)}</td><td className="num">{fmt.int(r.inspected)}</td>
-                  <td className="num">{fmt.int(r.rejected)}</td><td className="num"><b>{fmt.pct(r.rejectionPct)}</b></td><td className="num">{fmt.money(r.cost)}</td>
-                </tr>
-              ))}
-              {!products.length && <tr><td colSpan={9} className="muted">No data for this period.</td></tr>}
+              {products.map(r => {
+                const over = r.rejectionPct > THRESHOLD
+                const selected = r.partNo === selectedPart
+                const cls = ['clickable', over && 'row-alert', selected && 'is-selected'].filter(Boolean).join(' ')
+                return (
+                  <tr key={r.partNo} className={cls} tabIndex={0} aria-selected={selected}
+                    onClick={() => onPickPart(r.partNo)}
+                    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPickPart(r.partNo) } }}>
+                    <td>{r.partNo}</td><td>{r.name}</td><td className="num">{fmt.int(r.planned)}</td><td className="num">{fmt.int(r.produced)}</td>
+                    <td className="num">{fmt.pct(r.achievementPct)}</td><td className="num">{fmt.int(r.inspected)}</td>
+                    <td className="num">{fmt.int(r.rejected)}</td>
+                    <td className="num rej"><b>{fmt.pct(r.rejectionPct)}</b>{over && <span className="visually-hidden"> (above {THRESHOLD}% limit)</span>}</td>
+                    <td className="num">{fmt.money(r.cost)}</td>
+                  </tr>
+                )
+              })}
+              {!products.length && <tr><td colSpan={9} className="empty-row">No data for this period.</td></tr>}
             </tbody>
           </table>
         </div>
       </section>
 
       {showMachines && (
-        <section className="card">
-          <h3>Machine-wise output</h3>
+        <section className="panel">
+          <div className="panel-head"><h2>Machine-wise output</h2></div>
           <div className="table-wrap">
             <table>
               <thead><tr><th>Machine</th><th>Name</th><th className="num">Planned</th><th className="num">Produced</th><th className="num">Ach %</th><th className="num">Days with entries</th></tr></thead>

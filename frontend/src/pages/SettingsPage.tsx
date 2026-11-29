@@ -23,34 +23,41 @@ export default function SettingsPage() {
 
   return (
     <div className="stack">
-      <section className="card">
-        <h3>Distribution lists</h3>
-        <p className="muted small">Scheduled reports are emailed (PDF + Excel attached) to these addresses. Mail is sent only when
-          <code> mis.mail.enabled=true</code> in the backend configuration.</p>
-        <div className="upload-row">
-          <select value={type} onChange={e => setType(e.target.value as ReportTypeKey)}>
-            {TYPES.map(t => <option key={t} value={t}>{REPORT_LABEL[t]}</option>)}
-          </select>
-          <input type="email" placeholder="name@company.com" value={email} onChange={e => setEmail(e.target.value)} />
-          <button className="btn primary" disabled={!email} onClick={add}>Add</button>
+      <section className="panel">
+        <div className="panel-head">
+          <h2>Distribution lists</h2>
+          <p className="note">Scheduled reports are emailed (PDF + Excel attached) to these addresses. Mail is sent only when
+            <code> mis.mail.enabled=true</code> in the backend configuration.</p>
         </div>
-        {error && <div className="banner banner-bad">{error}</div>}
-      </section>
-
-      <section className="grid-3">
-        {TYPES.map(t => (
-          <div key={t} className="card">
-            <h3>{REPORT_LABEL[t]}</h3>
-            <ul className="recipients">
-              {recipients.filter(r => r.reportType === t).map(r => (
-                <li key={r.id}>{r.email}
-                  <button className="link" onClick={() => api.removeRecipient(r.id).then(load)}>remove</button>
-                </li>
-              ))}
-              {!recipients.some(r => r.reportType === t) && <li className="muted">No recipients yet.</li>}
-            </ul>
+        <div className="panel-body">
+          <div className="inline-form">
+            <label>Report
+              <select value={type} onChange={e => setType(e.target.value as ReportTypeKey)}>
+                {TYPES.map(t => <option key={t} value={t}>{REPORT_LABEL[t]}</option>)}
+              </select>
+            </label>
+            <label>Email
+              <input type="email" name="email" autoComplete="email" placeholder="name@company.com" value={email} onChange={e => setEmail(e.target.value)} />
+            </label>
+            <button type="button" className="btn primary" disabled={!email} onClick={add}>Add</button>
           </div>
-        ))}
+          {error && <div className="banner banner-bad" role="alert">{error}</div>}
+        </div>
+        <div className="ruled-cols">
+          {TYPES.map(t => (
+            <div key={t}>
+              <h3>{REPORT_LABEL[t]}</h3>
+              <ul className="recipients">
+                {recipients.filter(r => r.reportType === t).map(r => (
+                  <li key={r.id}>{r.email}
+                    <button type="button" className="link" aria-label={`Remove ${r.email}`} onClick={() => api.removeRecipient(r.id).then(load)}>remove</button>
+                  </li>
+                ))}
+                {!recipients.some(r => r.reportType === t) && <li className="muted">No recipients yet.</li>}
+              </ul>
+            </div>
+          ))}
+        </div>
       </section>
     </div>
   )

@@ -2,6 +2,7 @@ package com.sakthi.mis.report;
 
 import com.lowagie.text.*;
 import com.lowagie.text.pdf.*;
+import com.lowagie.text.pdf.draw.LineSeparator;
 import com.sakthi.mis.report.ReportDocument.Kpi;
 import com.sakthi.mis.report.ReportDocument.Section;
 import org.springframework.stereotype.Component;
@@ -22,19 +23,22 @@ public class PdfReportWriter {
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm");
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd-MMM-yy");
 
-    private static final Color NAVY = new Color(0x1F, 0x3A, 0x5F);
-    private static final Color MUTED = new Color(0x6B, 0x72, 0x80);
-    private static final Color ALERT_BG = new Color(0xFD, 0xE2, 0xE2);
-    private static final Color ALERT_FG = new Color(0xB9, 0x1C, 0x1C);
-    private static final Color STRIPE = new Color(0xF5, 0xF7, 0xFA);
-    private static final Color RULE = new Color(0xD1, 0xD5, 0xDB);
+    // Export palette from design.md (Exports section)
+    private static final Color CHARCOAL = new Color(0x3A, 0x3A, 0x3A);   // header fill, title and headings
+    private static final Color HEADER_INK = new Color(0xFF, 0xFF, 0xFF); // header text
+    private static final Color TITLE_RULE = new Color(0xFF, 0x7B, 0x21); // rule under the title block
+    private static final Color MUTED = new Color(0x5F, 0x5F, 0x5F);
+    private static final Color ALERT_BG = new Color(0xFD, 0xEC, 0xEA);
+    private static final Color ALERT_FG = new Color(0xB4, 0x23, 0x18);
+    private static final Color STRIPE = new Color(0xF5, 0xF5, 0xF4);
+    private static final Color RULE = new Color(0xD8, 0xD8, 0xD8);
 
     private static final Font F_COMPANY = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 10, MUTED);
-    private static final Font F_TITLE = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 18, NAVY);
+    private static final Font F_TITLE = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 18, CHARCOAL);
     private static final Font F_META = FontFactory.getFont(FontFactory.HELVETICA, 9, MUTED);
-    private static final Font F_H2 = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 12, NAVY);
+    private static final Font F_H2 = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 12, CHARCOAL);
     private static final Font F_BODY = FontFactory.getFont(FontFactory.HELVETICA, 9.5f, Color.BLACK);
-    private static final Font F_TH = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8.5f, Color.WHITE);
+    private static final Font F_TH = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8.5f, HEADER_INK);
     private static final Font F_TD = FontFactory.getFont(FontFactory.HELVETICA, 8.5f, Color.BLACK);
     private static final Font F_TD_ALERT = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8.5f, ALERT_FG);
     private static final Font F_KPI_LABEL = FontFactory.getFont(FontFactory.HELVETICA, 7.5f, MUTED);
@@ -56,6 +60,7 @@ public class PdfReportWriter {
             if (doc.approvedAt() == null) {
                 pdf.add(new Paragraph("DRAFT - pending approval", FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9, ALERT_FG)));
             }
+            pdf.add(new Chunk(new LineSeparator(2f, 100f, TITLE_RULE, Element.ALIGN_LEFT, -4f)));
             pdf.add(spacer(6));
 
             pdf.add(kpiTable(doc.kpis()));
@@ -112,8 +117,8 @@ public class PdfReportWriter {
         t.setHeaderRows(1);
         for (String col : s.columns()) {
             PdfPCell c = new PdfPCell(new Phrase(col, F_TH));
-            c.setBackgroundColor(NAVY);
-            c.setBorderColor(NAVY);
+            c.setBackgroundColor(CHARCOAL);
+            c.setBorderColor(CHARCOAL);
             c.setPadding(4);
             t.addCell(c);
         }
