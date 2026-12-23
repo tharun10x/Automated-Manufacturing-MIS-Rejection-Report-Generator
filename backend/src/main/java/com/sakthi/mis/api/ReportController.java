@@ -5,6 +5,7 @@ import com.sakthi.mis.kpi.ReportFilter;
 import com.sakthi.mis.report.ReportDocument;
 import com.sakthi.mis.report.ReportService;
 import com.sakthi.mis.report.ReportType;
+import com.sakthi.mis.security.CurrentUser;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -25,9 +26,11 @@ import java.util.Map;
 public class ReportController {
 
     private final ReportService reportService;
+    private final CurrentUser currentUser;
 
-    public ReportController(ReportService reportService) {
+    public ReportController(ReportService reportService, CurrentUser currentUser) {
         this.reportService = reportService;
+        this.currentUser = currentUser;
     }
 
     public record ReportTypeInfo(String type, String title, String fixedDept, LocalDate defaultFrom, LocalDate defaultTo) {}
@@ -57,11 +60,10 @@ public class ReportController {
                               @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                               @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                               @RequestParam(required = false) String dept,
-                              @RequestParam(required = false) String part,
-                              @RequestParam(defaultValue = "officer") String user) {
+                              @RequestParam(required = false) String part) {
         ReportFilter def = ReportService.defaultPeriod(type, LocalDate.now());
         ReportFilter f = new ReportFilter(from != null ? from : def.from(), to != null ? to : def.to(), dept, part);
-        return reportService.generate(type, f, "MANUAL", user);
+        return reportService.generate(type, f, "MANUAL", currentUser.signature());
     }
 
     @GetMapping("/runs")
@@ -74,12 +76,13 @@ public class ReportController {
         return reportService.get(id);
     }
 
-    public record SignOffRequest(String remarks, String approvedBy) {}
+    /** approve=true approves as the signed-in user; the approver name is never taken from the request. */
+    public record SignOffRequest(String remarks, boolean approve) {}
 
-    /** Save remarks and/or approve. Files are rebuilt so the downloaded PDF shows the sign-off. */
+    /** Save remarks and/or approve a DRAFT run. Files are rebuilt so the downloaded PDF shows the sign-off. */
     @PutMapping("/runs/{id}/sign-off")
     public ReportRun signOff(@PathVariable Long id, @RequestBody SignOffRequest req) {
-        return reportService.signOff(id, req.remarks(), req.approvedBy());
+        return reportService.signOff(id, req.remarks(), req.approve() ? currentUser.signature() : null);
     }
 
     @GetMapping("/runs/{id}/download")

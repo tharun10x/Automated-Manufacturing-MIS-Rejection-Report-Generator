@@ -5,3 +5,5 @@ mis:
   storage-dir: ./target/test-reports
   schedule:
     enabled: false
+  security:
+    initial-password: Test-Pass-123

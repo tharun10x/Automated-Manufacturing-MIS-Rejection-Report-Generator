@@ -1,12 +1,19 @@
 server:
   port: 8080
+  servlet:
+    session:
+      timeout: 8h
+      cookie:
+        http-only: true
+        same-site: lax
+        # secure: true   # enable when served over HTTPS
 
 spring:
   application:
     name: mis-backend
   # Default profile = H2 file database (no install needed). Use profile "postgres" for PostgreSQL.
   datasource:
-    url: jdbc:h2:file:./data/misdb;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;AUTO_SERVER=TRUE
+    url: jdbc:h2:file:./data/misdb;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
     username: sa
     password:
   jpa:
@@ -25,7 +32,7 @@ spring:
       max-request-size: 50MB
   h2:
     console:
-      enabled: true
+      enabled: false                 # enable with the "dev" profile only
       path: /h2-console
   mail:
     host: localhost
@@ -46,12 +53,28 @@ mis:
     from: mis-reports@plant.local
   alerts:
     rejection-threshold-pct: 5.0     # parts above this are highlighted in reports
+  security:
+    # Password for the initial users (admin, approver, officer, viewer) created on first start.
+    # Leave blank to generate a random password per user and print it once in the startup log.
+    initial-password: ${MIS_SECURITY_INITIAL_PASSWORD:}
 
 management:
   endpoints:
     web:
       exposure:
         include: health,info
+
+---
+# Local development extras: H2 web console (admin sign-in required) and the H2 auto-server for external SQL tools.
+spring:
+  config:
+    activate:
+      on-profile: dev
+  datasource:
+    url: jdbc:h2:file:./data/misdb;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;AUTO_SERVER=TRUE
+  h2:
+    console:
+      enabled: true
 
 ---
 spring:
