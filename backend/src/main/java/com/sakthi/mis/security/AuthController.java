@@ -41,6 +41,14 @@ public class AuthController {
         static Me of(AppUser u) { return new Me(u.getUsername(), u.getDisplayName(), u.getRole()); }
     }
 
+    /** Public: tells the login page whether to ask for the company (AD) password or the MIS password. */
+    public record Mode(String mode) {}
+
+    @GetMapping("/mode")
+    public Mode mode() {
+        return new Mode(userService.authMode());
+    }
+
     public record PasswordChange(String currentPassword, String newPassword) {}
 
     @PostMapping("/login")

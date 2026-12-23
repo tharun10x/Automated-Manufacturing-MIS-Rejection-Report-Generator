@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, fmt, ROLES, type AppUser, type Role } from '../api'
+import { api, fmt, ROLES, type AppUser, type AuthMode, type Role } from '../api'
 import { ROLE_LABEL, useAuth } from '../auth'
 
 const ROLE_HELP: Record<Role, string> = {
@@ -14,6 +14,10 @@ export default function UsersPage() {
   const [users, setUsers] = useState<AppUser[]>([])
   const [message, setMessage] = useState<{ kind: 'ok' | 'bad'; text: string } | null>(null)
   const [form, setForm] = useState({ username: '', displayName: '', role: 'VIEWER' as Role, password: '' })
+
+  const [mode, setMode] = useState<AuthMode>('local')
+  useEffect(() => { api.authMode().then(setMode).catch(() => {}) }, [])
+  const adMode = mode === 'ad'
 
   const load = () => api.users().then(setUsers).catch(e => setMessage({ kind: 'bad', text: e.message }))
   useEffect(() => { load() }, [])
@@ -43,7 +47,9 @@ export default function UsersPage() {
       <section className="panel">
         <div className="panel-head">
           <h2>Add a user</h2>
-          <p className="note">Usernames are lower-case. Give the user their password in person and ask them to change it.</p>
+          <p className="note">{adMode
+            ? 'Sign-in uses Active Directory: enter the person\'s company Windows username. Their password stays in AD.'
+            : 'Usernames are lower-case. Give the user their password in person and ask them to change it.'}</p>
         </div>
         <div className="panel-body">
           <div className="inline-form">
@@ -59,11 +65,11 @@ export default function UsersPage() {
                 {ROLES.map(r => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
               </select>
             </label>
-            <label>Initial password
+            {!adMode && <label>Initial password
               <input type="password" autoComplete="new-password" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} />
-            </label>
+            </label>}
             <button type="button" className="btn primary" onClick={create}
-              disabled={!form.username || !form.displayName || form.password.length < 8}>Add user</button>
+              disabled={!form.username || !form.displayName || (!adMode && form.password.length < 8)}>Add user</button>
           </div>
           <p className="note small">{ROLE_HELP[form.role]}</p>
           {message && <div className={`banner ${message.kind === 'ok' ? 'banner-ok' : 'banner-bad'}`} role={message.kind === 'bad' ? 'alert' : 'status'}>{message.text}</div>}
@@ -92,7 +98,9 @@ export default function UsersPage() {
                     <td className="muted">{fmt.dateTime(u.lastLoginAt)}</td>
                     <td>
                       <span className="cell-actions">
-                        <button type="button" className="btn small" onClick={() => resetPassword(u)}>Reset password</button>
+                        {u.localPassword
+                          ? <button type="button" className="btn small" onClick={() => resetPassword(u)}>Reset password</button>
+                          : <span className="small muted">Password in AD</span>}
                         {!self && <button type="button" className="btn small"
                           onClick={() => run(() => api.updateUser(u.id, { active: !u.active }), `${u.username} ${u.active ? 'disabled' : 'enabled'}.`)}>
                           {u.active ? 'Disable' : 'Enable'}

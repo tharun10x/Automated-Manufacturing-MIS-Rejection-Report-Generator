@@ -57,6 +57,14 @@ mis:
     # Password for the initial users (admin, approver, officer, viewer) created on first start.
     # Leave blank to generate a random password per user and print it once in the startup log.
     initial-password: ${MIS_SECURITY_INITIAL_PASSWORD:}
+    # Sign-in method: local (passwords stored in MIS, the default) or ad (company Active Directory).
+    # In ad mode the person must still be added in the MIS Users tab, which sets their role.
+    mode: ${MIS_SECURITY_MODE:local}
+    ad-domain: ${MIS_AD_DOMAIN:}       # e.g. corp.example.com
+    ad-url: ${MIS_AD_URL:}             # e.g. ldaps://dc01.corp.example.com:636
+    ad-root-dn: ${MIS_AD_ROOT_DN:}     # optional, e.g. DC=corp,DC=example,DC=com
+    # In ad mode these MIS accounts keep their MIS password (backup access if AD is down).
+    local-accounts: ${MIS_SECURITY_LOCAL_ACCOUNTS:admin}
 
 management:
   endpoints:

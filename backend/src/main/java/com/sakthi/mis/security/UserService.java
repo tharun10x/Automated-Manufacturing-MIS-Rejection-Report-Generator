@@ -1,12 +1,15 @@
 package com.sakthi.mis.security;
 
+import com.sakthi.mis.config.MisProperties;
 import com.sakthi.mis.domain.AppUser;
 import com.sakthi.mis.repo.AppUserRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.security.SecureRandom;
 import java.time.LocalDateTime;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -20,10 +23,26 @@ public class UserService {
 
     private final AppUserRepository users;
     private final PasswordEncoder encoder;
+    private final MisProperties.Security security;
 
-    public UserService(AppUserRepository users, PasswordEncoder encoder) {
+    public UserService(AppUserRepository users, PasswordEncoder encoder, MisProperties props) {
         this.users = users;
         this.encoder = encoder;
+        this.security = props.security();
+    }
+
+    /** False for Active Directory users in AD mode: their password lives in AD, not in MIS. */
+    public boolean hasLocalPassword(String username) {
+        return security.hasLocalPassword(username);
+    }
+
+    public String authMode() {
+        return security.adMode() ? "ad" : "local";
+    }
+
+    private void requireLocalPassword(String username) {
+        if (!hasLocalPassword(username))
+            throw new IllegalArgumentException("The password for " + username + " is managed in Active Directory");
     }
 
     public List<AppUser> list() {
@@ -44,7 +63,8 @@ public class UserService {
         u.setUsername(name);
         u.setDisplayName(requireDisplayName(displayName));
         u.setRole(requireRole(role));
-        u.setPasswordHash(encode(password));
+        // AD users get an unguessable placeholder hash; it is never checked because AD verifies their password.
+        u.setPasswordHash(hasLocalPassword(name) ? encode(password) : encoder.encode(randomSecret()));
         u.setCreatedAt(LocalDateTime.now());
         return users.save(u);
     }
@@ -70,12 +90,14 @@ public class UserService {
     @Transactional
     public void resetPassword(Long id, String password) {
         AppUser u = get(id);
+        requireLocalPassword(u.getUsername());
         u.setPasswordHash(encode(password));
         users.save(u);
     }
 
     @Transactional
     public void changeOwnPassword(String username, String current, String next) {
+        requireLocalPassword(username);
         AppUser u = byUsername(username);
         if (current == null || !encoder.matches(current, u.getPasswordHash()))
             throw new IllegalArgumentException("Current password is incorrect");
@@ -86,6 +108,12 @@ public class UserService {
     @Transactional
     public void recordLogin(String username) {
         users.findByUsername(username).ifPresent(u -> { u.setLastLoginAt(LocalDateTime.now()); users.save(u); });
+    }
+
+    private static String randomSecret() {
+        byte[] b = new byte[32];
+        new SecureRandom().nextBytes(b);
+        return HexFormat.of().formatHex(b);
     }
 
     public static String normaliseUsername(String username) {

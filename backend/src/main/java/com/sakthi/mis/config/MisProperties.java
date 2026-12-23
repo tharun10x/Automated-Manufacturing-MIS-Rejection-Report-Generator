@@ -3,6 +3,8 @@ package com.sakthi.mis.config;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
+import java.util.List;
+
 @ConfigurationProperties(prefix = "mis")
 public record MisProperties(
         @DefaultValue("Plant MIS") String companyName,
@@ -25,5 +27,24 @@ public record MisProperties(
     public record Alerts(@DefaultValue("5.0") double rejectionThresholdPct) {}
 
     /** initialPassword: password for the users created on first start; blank = random, printed in the log. */
-    public record Security(String initialPassword) {}
+    /**
+     * Sign-in settings. mode=local (default) checks passwords stored in MIS; mode=ad checks them against the
+     * company Active Directory, while roles and access still come from the MIS user list.
+     */
+    public record Security(String initialPassword,
+                           @DefaultValue("local") AuthMode mode,
+                           String adDomain,
+                           String adUrl,
+                           String adRootDn,
+                           @DefaultValue("admin") List<String> localAccounts) {
+
+        public enum AuthMode { LOCAL, AD }
+
+        public boolean adMode() { return mode == AuthMode.AD; }
+
+        /** In AD mode, these MIS accounts keep a local password (break-glass access if AD is unreachable). */
+        public boolean hasLocalPassword(String username) {
+            return !adMode() || localAccounts.contains(username);
+        }
+    }
 }

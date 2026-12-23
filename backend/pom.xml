@@ -49,6 +49,11 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-security</artifactId>
         </dependency>
+        <!-- Active Directory sign-in (mis.security.mode=ad); unused in the default local mode -->
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-ldap</artifactId>
+        </dependency>
 
         <!-- Database: H2 for zero-setup dev, PostgreSQL for the real deployment -->
         <dependency>

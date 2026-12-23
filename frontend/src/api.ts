@@ -50,7 +50,10 @@ export const ROLES: Role[] = ['VIEWER', 'OFFICER', 'APPROVER', 'ADMIN']
 export interface Me { username: string; displayName: string; role: Role }
 export interface AppUser {
   id: number; username: string; displayName: string; role: Role; active: boolean; createdAt: string; lastLoginAt: string | null
+  /** false: the user signs in with Active Directory, so MIS cannot set their password */
+  localPassword: boolean
 }
+export type AuthMode = 'local' | 'ad'
 
 /** Fired when the backend answers 401: the session is missing or expired, so the app returns to the login screen. */
 export const UNAUTHORIZED_EVENT = 'mis:unauthorized'
@@ -88,6 +91,7 @@ export const api = {
   /** GET first so the XSRF-TOKEN cookie exists before the login POST. */
   csrf: () => fetch('/api/auth/me', { credentials: 'same-origin' }).then(() => undefined),
   me: () => request<Me>('/api/auth/me'),
+  authMode: () => request<{ mode: AuthMode }>('/api/auth/mode').then(r => r.mode),
   login: (username: string, password: string) => request<Me>('/api/auth/login', jsonBody('POST', { username, password })),
   logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
   changePassword: (currentPassword: string, newPassword: string) =>

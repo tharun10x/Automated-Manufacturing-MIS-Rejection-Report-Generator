@@ -45,6 +45,8 @@ public class UserBootstrap implements ApplicationRunner {
         String configured = props.security().initialPassword();
         StringBuilder out = new StringBuilder();
         for (Seed s : SEEDS) {
+            // In AD mode only the break-glass local accounts are seeded; everyone else signs in with AD.
+            if (!props.security().hasLocalPassword(s.username())) continue;
             String password = configured != null && !configured.isBlank() ? configured : randomPassword();
             userService.create(s.username(), s.displayName(), s.role(), password);
             out.append(String.format("%n    %-9s %-9s %s", s.username(), s.role(),

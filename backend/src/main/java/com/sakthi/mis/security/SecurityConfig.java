@@ -1,6 +1,7 @@
 package com.sakthi.mis.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sakthi.mis.config.MisProperties;
 import com.sakthi.mis.repo.AppUserRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -12,15 +13,21 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.ProviderManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.ldap.authentication.ad.ActiveDirectoryLdapAuthenticationProvider;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
@@ -58,7 +65,7 @@ public class SecurityConfig {
         http
             .authorizeHttpRequests(a -> a
                 // public
-                .requestMatchers(antMatcher(HttpMethod.POST, "/api/auth/login")).permitAll()
+                .requestMatchers(antMatcher(HttpMethod.POST, "/api/auth/login"), antMatcher(HttpMethod.GET, "/api/auth/mode")).permitAll()
                 .requestMatchers(antMatcher("/actuator/health"), antMatcher("/error")).permitAll()
                 // signed-in users
                 .requestMatchers(antMatcher("/api/auth/**")).authenticated()
@@ -116,12 +123,51 @@ public class SecurityConfig {
                 .orElseThrow(() -> new UsernameNotFoundException("unknown user"));
     }
 
+    /**
+     * mis.security.mode=local (default): passwords are checked against the MIS user table.
+     * mis.security.mode=ad: passwords are checked by the company Active Directory, but the person must still exist and
+     * be active in the MIS user list, which supplies their role. Accounts in mis.security.local-accounts keep their MIS
+     * password as break-glass access; they are tried first so a down domain controller cannot lock admins out.
+     */
     @Bean
-    AuthenticationManager authenticationManager(UserDetailsService uds, PasswordEncoder encoder) {
-        DaoAuthenticationProvider provider = new DaoAuthenticationProvider();
-        provider.setPasswordEncoder(encoder);
-        provider.setUserDetailsService(uds);
-        return new ProviderManager(provider);
+    AuthenticationManager authenticationManager(UserDetailsService uds, PasswordEncoder encoder, MisProperties props) {
+        DaoAuthenticationProvider local = new DaoAuthenticationProvider();
+        local.setPasswordEncoder(encoder);
+        local.setUserDetailsService(uds);
+        MisProperties.Security cfg = props.security();
+        if (!cfg.adMode()) return new ProviderManager(local);
+
+        if (isBlank(cfg.adDomain()) || isBlank(cfg.adUrl()))
+            throw new IllegalStateException("mis.security.mode=ad needs mis.security.ad-domain and mis.security.ad-url "
+                    + "(env MIS_AD_DOMAIN, MIS_AD_URL)");
+        ActiveDirectoryLdapAuthenticationProvider ad = isBlank(cfg.adRootDn())
+                ? new ActiveDirectoryLdapAuthenticationProvider(cfg.adDomain(), cfg.adUrl())
+                : new ActiveDirectoryLdapAuthenticationProvider(cfg.adDomain(), cfg.adUrl(), cfg.adRootDn());
+        ad.setConvertSubErrorCodesToExceptions(true);
+
+        AuthenticationProvider breakGlass = new AuthenticationProvider() {
+            @Override public Authentication authenticate(Authentication a) {
+                String name = UserService.normaliseUsername(a.getName());
+                return cfg.localAccounts().contains(name) ? local.authenticate(a) : null; // null: let AD decide
+            }
+            @Override public boolean supports(Class<?> c) { return local.supports(c); }
+        };
+        AuthenticationProvider adWithMisRoles = new AuthenticationProvider() {
+            @Override public Authentication authenticate(Authentication a) {
+                String name = UserService.normaliseUsername(a.getName());
+                if (cfg.localAccounts().contains(name)) return null;  // never sent to AD
+                ad.authenticate(a);                                    // wrong password or AD down -> exception -> 401
+                UserDetails u = uds.loadUserByUsername(name);          // must be in the MIS user list
+                if (!u.isEnabled()) throw new DisabledException("Account disabled in MIS");
+                return UsernamePasswordAuthenticationToken.authenticated(u, null, u.getAuthorities());
+            }
+            @Override public boolean supports(Class<?> c) { return ad.supports(c); }
+        };
+        return new ProviderManager(breakGlass, adWithMisRoles);
+    }
+
+    private static boolean isBlank(String s) {
+        return s == null || s.isBlank();
     }
 
     private static void writeError(ObjectMapper json, HttpServletResponse res, int status, String message) throws IOException {

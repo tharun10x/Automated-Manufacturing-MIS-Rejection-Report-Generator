@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, type Me } from '../api'
+import { api, type AuthMode, type Me } from '../api'
 
 /** Product lines and figures as published on sakthiauto.com (home and products pages). */
 const PRODUCTS = [
@@ -27,8 +27,12 @@ export default function LoginPage({ onLogin }: { onLogin: (me: Me) => void }) {
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [mode, setMode] = useState<AuthMode>('local')
 
-  useEffect(() => { api.csrf().catch(() => {}) }, [])
+  useEffect(() => {
+    api.csrf().catch(() => {})
+    api.authMode().then(setMode).catch(() => {})
+  }, [])
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -81,6 +85,7 @@ export default function LoginPage({ onLogin }: { onLogin: (me: Me) => void }) {
             <p className="note">Manufacturing MIS: Foundry, Machine Shop and Rejection reports</p>
           </div>
 
+          {mode === 'ad' && <p className="note small">Use your company Windows username and password.</p>}
           <label className="block">Username
             <input name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required autoFocus
               value={username} onChange={e => setUsername(e.target.value)} />

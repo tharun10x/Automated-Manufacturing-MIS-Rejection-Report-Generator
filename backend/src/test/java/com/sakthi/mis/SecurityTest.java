@@ -159,6 +159,11 @@ class SecurityTest {
 
     // ------------------------------------------------------------------ helpers
 
+    @Test
+    void defaultModeIsLocal() throws Exception {
+        mvc.perform(get("/api/auth/mode")).andExpect(status().isOk()).andExpect(jsonPath("$.mode").value("local"));
+    }
+
     private MockHttpSession login(String username) throws Exception {
         return (MockHttpSession) mvc.perform(post("/api/auth/login").with(csrf()).contentType("application/json")
                         .content("{\"username\":\"" + username + "\",\"password\":\"" + PASSWORD + "\"}"))

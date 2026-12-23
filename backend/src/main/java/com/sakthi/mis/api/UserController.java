@@ -23,12 +23,13 @@ public class UserController {
         this.currentUser = currentUser;
     }
 
+    /** localPassword=false means the user signs in with Active Directory, so MIS cannot set their password. */
     public record UserView(Long id, String username, String displayName, Role role, boolean active,
-                           LocalDateTime createdAt, LocalDateTime lastLoginAt) {
-        static UserView of(AppUser u) {
-            return new UserView(u.getId(), u.getUsername(), u.getDisplayName(), u.getRole(), u.isActive(),
-                    u.getCreatedAt(), u.getLastLoginAt());
-        }
+                           LocalDateTime createdAt, LocalDateTime lastLoginAt, boolean localPassword) {}
+
+    private UserView view(AppUser u) {
+        return new UserView(u.getId(), u.getUsername(), u.getDisplayName(), u.getRole(), u.isActive(),
+                u.getCreatedAt(), u.getLastLoginAt(), users.hasLocalPassword(u.getUsername()));
     }
 
     public record CreateUser(String username, String displayName, Role role, String password) {}
@@ -37,17 +38,17 @@ public class UserController {
 
     @GetMapping
     public List<UserView> list() {
-        return users.list().stream().map(UserView::of).toList();
+        return users.list().stream().map(this::view).toList();
     }
 
     @PostMapping
     public UserView create(@RequestBody CreateUser req) {
-        return UserView.of(users.create(req.username(), req.displayName(), req.role(), req.password()));
+        return view(users.create(req.username(), req.displayName(), req.role(), req.password()));
     }
 
     @PutMapping("/{id}")
     public UserView update(@PathVariable Long id, @RequestBody UpdateUser req) {
-        return UserView.of(users.update(id, req.displayName(), req.role(), req.active(), currentUser.username()));
+        return view(users.update(id, req.displayName(), req.role(), req.active(), currentUser.username()));
     }
 
     @PostMapping("/{id}/password")
