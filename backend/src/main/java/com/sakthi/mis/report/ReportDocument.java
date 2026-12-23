@@ -32,6 +32,18 @@ public record ReportDocument(
     public record Section(String heading, String note, List<String> columns, List<List<Object>> rows,
                           List<Integer> alertRows) {}
 
+    /** SHA-256 over the figures (not the sign-off or timestamps): equal hashes mean the approver saw these numbers. */
+    public String contentHash() {
+        String content = String.valueOf(java.util.Arrays.asList(title, period, filters, kpis, summary, sections));
+        try {
+            byte[] h = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(content.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(h);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     public ReportDocument withSignOff(String remarks, String preparedBy, String approvedBy, LocalDateTime approvedAt) {
         return new ReportDocument(company, plant, title, period, filters, kpis, summary, sections,
                 remarks, preparedBy, approvedBy, approvedAt, generatedAt);

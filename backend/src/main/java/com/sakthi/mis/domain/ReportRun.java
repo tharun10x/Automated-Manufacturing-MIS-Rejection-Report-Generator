@@ -74,4 +74,9 @@ public class ReportRun {
     public void setEmailed(boolean emailed) { this.emailed = emailed; }
     public String getMessage() { return message; }
     public void setMessage(String message) { this.message = message; }
+
+    @Column(name = "content_hash")
+    private String contentHash;
+    public String getContentHash() { return contentHash; }
+    public void setContentHash(String contentHash) { this.contentHash = contentHash; }
 }

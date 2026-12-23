@@ -7,6 +7,7 @@ import com.sakthi.mis.repo.ReportRunRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -75,6 +76,7 @@ public class ReportService {
             ReportDocument doc = builder.build(type, filter).withSignOff(null, user, null, null);
             writeFiles(run, doc);
             run.setSummary(String.join("\n", doc.summary()));
+            run.setContentHash(doc.contentHash());
         } catch (Exception e) {
             log.error("Report generation failed for {} {}..{}", type, filter.from(), filter.to(), e);
             run.setStatus("FAILED");
@@ -83,21 +85,36 @@ public class ReportService {
         return runRepo.save(run);
     }
 
-    /** Officer adds remarks (and optionally approves); files are rebuilt so the PDF carries the sign-off. */
+    /**
+     * Approver adds remarks and/or approves; files are rebuilt so the PDF carries the sign-off.
+     * Only DRAFT runs can be changed: an APPROVED run is final and a FAILED run cannot be approved.
+     * If the underlying data changed since the draft was generated, approval is refused so the approver
+     * never signs figures they did not review; the report has to be regenerated first.
+     */
+    @Transactional
     public ReportRun signOff(Long runId, String remarks, String approvedBy) {
-        ReportRun run = get(runId);
+        ReportRun run = runRepo.findByIdForUpdate(runId)
+                .orElseThrow(() -> new IllegalArgumentException("Report run " + runId + " not found"));
+        if (!"DRAFT".equals(run.getStatus())) {
+            throw new ConflictException("Report run " + runId + " is " + run.getStatus()
+                    + "; only DRAFT reports can be edited or approved. Generate a new report instead.");
+        }
         ReportType type = ReportType.valueOf(run.getReportType());
         ReportFilter filter = new ReportFilter(run.getPeriodFrom(), run.getPeriodTo(),
                 type.fixedDept() != null ? null : run.getDepartmentCode(), run.getPartNo());
         if (remarks != null) run.setRemarks(remarks);
-        if (approvedBy != null && !approvedBy.isBlank()) {
-            run.setApprovedBy(approvedBy);
-            run.setApprovedAt(LocalDateTime.now());
-            run.setStatus("APPROVED");
-        }
         try {
-            ReportDocument doc = builder.build(type, filter)
-                    .withSignOff(run.getRemarks(), run.getGeneratedBy(), run.getApprovedBy(), run.getApprovedAt());
+            ReportDocument fresh = builder.build(type, filter);
+            if (approvedBy != null && !approvedBy.isBlank()) {
+                if (!fresh.contentHash().equals(run.getContentHash())) {
+                    throw new ConflictException("PMS data for this period changed after the draft was generated. "
+                            + "Generate the report again and review the new figures before approving.");
+                }
+                run.setApprovedBy(approvedBy);
+                run.setApprovedAt(LocalDateTime.now());
+                run.setStatus("APPROVED");
+            }
+            ReportDocument doc = fresh.withSignOff(run.getRemarks(), run.getGeneratedBy(), run.getApprovedBy(), run.getApprovedAt());
             writeFiles(run, doc);
         } catch (IOException e) {
             throw new IllegalStateException("Could not rebuild report files: " + e.getMessage(), e);
