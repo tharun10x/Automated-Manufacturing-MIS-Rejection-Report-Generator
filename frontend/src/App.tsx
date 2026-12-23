@@ -1,20 +1,53 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { api, fmt, type Freshness } from './api'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { api, fmt, UNAUTHORIZED_EVENT, type Freshness, type Me, type Role } from './api'
+import { atLeast, AuthContext, ROLE_LABEL, useAuth, type Auth } from './auth'
 import DashboardPage from './pages/DashboardPage'
 import ReportsPage from './pages/ReportsPage'
 import ImportsPage from './pages/ImportsPage'
 import SettingsPage from './pages/SettingsPage'
+import UsersPage from './pages/UsersPage'
+import LoginPage from './pages/LoginPage'
 
-type Tab = 'dashboard' | 'reports' | 'imports' | 'settings'
+type Tab = 'dashboard' | 'reports' | 'imports' | 'settings' | 'users'
 
-const TABS: { key: Tab; label: string }[] = [
-  { key: 'dashboard', label: 'Dashboard' },
-  { key: 'reports', label: 'Reports' },
-  { key: 'imports', label: 'PMS Data Import' },
-  { key: 'settings', label: 'Distribution' },
+/** Each tab and the lowest role that may open it (the backend enforces the same rules). */
+const TABS: { key: Tab; label: string; role: Role }[] = [
+  { key: 'dashboard', label: 'Dashboard', role: 'VIEWER' },
+  { key: 'reports', label: 'Reports', role: 'VIEWER' },
+  { key: 'imports', label: 'PMS Data Import', role: 'VIEWER' },
+  { key: 'settings', label: 'Distribution', role: 'ADMIN' },
+  { key: 'users', label: 'Users', role: 'ADMIN' },
 ]
 
 export default function App() {
+  const [user, setUser] = useState<Me | null>(null)
+  const [checking, setChecking] = useState(true)
+
+  useEffect(() => {
+    api.me().then(setUser).catch(() => setUser(null)).finally(() => setChecking(false))
+    const onUnauthorized = () => setUser(null)
+    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
+  }, [])
+
+  const auth = useMemo<Auth | null>(() => user && {
+    user,
+    can: (role: Role) => atLeast(user.role, role),
+    logout: () => { api.logout().catch(() => {}).finally(() => setUser(null)) },
+  }, [user])
+
+  if (checking) return <div className="boot" aria-busy="true">Loading…</div>
+  if (!auth) return <LoginPage onLogin={setUser} />
+  return (
+    <AuthContext.Provider value={auth}>
+      <Shell />
+    </AuthContext.Provider>
+  )
+}
+
+function Shell() {
+  const { user, can, logout } = useAuth()
+  const tabs = TABS.filter(t => can(t.role))
   const [tab, setTab] = useState<Tab>('dashboard')
   const [freshness, setFreshness] = useState<Freshness | null>(null)
   const [apiDown, setApiDown] = useState(false)
@@ -34,13 +67,17 @@ export default function App() {
             <span className="brand-sub">Foundry, Machine Shop and Rejection reports</span>
           </div>
           <nav className="tabs" aria-label="Screens">
-            {TABS.map(t => (
+            {tabs.map(t => (
               <button key={t.key} type="button" className={tab === t.key ? 'tab active' : 'tab'}
                 aria-current={tab === t.key ? 'page' : undefined} onClick={() => setTab(t.key)}>
                 {t.label}
               </button>
             ))}
           </nav>
+          <div className="user-menu">
+            <span className="user-name" title={user.username}>{user.displayName}<span className="user-role">{ROLE_LABEL[user.role]}</span></span>
+            <button type="button" className="tab" onClick={logout}>Sign out</button>
+          </div>
         </div>
       </header>
 
@@ -51,7 +88,8 @@ export default function App() {
         {tab === 'dashboard' && <DashboardPage latestDate={freshness?.latestProductionDate ?? null} />}
         {tab === 'reports' && <ReportsPage />}
         {tab === 'imports' && <ImportsPage onImported={refreshFreshness} />}
-        {tab === 'settings' && <SettingsPage />}
+        {tab === 'settings' && can('ADMIN') && <SettingsPage />}
+        {tab === 'users' && can('ADMIN') && <UsersPage />}
       </main>
     </div>
   )

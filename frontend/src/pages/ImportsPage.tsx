@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, fmt, type ImportError, type ImportLog } from '../api'
+import { useAuth } from '../auth'
 
 type Kind = 'production' | 'inspection'
 
@@ -15,6 +16,7 @@ export default function ImportsPage({ onImported }: { onImported: () => void }) 
   const [history, setHistory] = useState<ImportLog[]>([])
   const [errorsFor, setErrorsFor] = useState<ImportLog | null>(null)
   const [errors, setErrors] = useState<ImportError[]>([])
+  const { can } = useAuth()
 
   const load = useCallback(() => { api.imports().then(setHistory).catch(() => {}) }, [])
   useEffect(load, [load])
@@ -26,14 +28,18 @@ export default function ImportsPage({ onImported }: { onImported: () => void }) 
 
   return (
     <div className="stack">
-      <section className="panel">
-        <div className="panel-head"><h2>Upload a PMS file</h2></div>
-        <div className="ruled-cols">
-          {(['production', 'inspection'] as Kind[]).map(k => (
-            <UploadForm key={k} kind={k} onDone={log => { load(); onImported(); if (log.errorRows) showErrors(log) }} />
-          ))}
-        </div>
-      </section>
+      {can('OFFICER') ? (
+        <section className="panel">
+          <div className="panel-head"><h2>Upload a PMS file</h2></div>
+          <div className="ruled-cols">
+            {(['production', 'inspection'] as Kind[]).map(k => (
+              <UploadForm key={k} kind={k} onDone={log => { load(); onImported(); if (log.errorRows) showErrors(log) }} />
+            ))}
+          </div>
+        </section>
+      ) : (
+        <div className="banner banner-warn" role="status">Your role can view import history. Uploading PMS files needs the Officer role.</div>
+      )}
 
       {errorsFor && (
         <section className="panel is-selected" aria-label="Rejected rows">

@@ -45,8 +45,30 @@ export interface ReportRun {
 }
 export interface Recipient { id: number; reportType: ReportTypeKey; email: string; active: boolean }
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init)
+export type Role = 'VIEWER' | 'OFFICER' | 'APPROVER' | 'ADMIN'
+export const ROLES: Role[] = ['VIEWER', 'OFFICER', 'APPROVER', 'ADMIN']
+export interface Me { username: string; displayName: string; role: Role }
+export interface AppUser {
+  id: number; username: string; displayName: string; role: Role; active: boolean; createdAt: string; lastLoginAt: string | null
+}
+
+/** Fired when the backend answers 401: the session is missing or expired, so the app returns to the login screen. */
+export const UNAUTHORIZED_EVENT = 'mis:unauthorized'
+
+/** Spring Security puts the CSRF token in the XSRF-TOKEN cookie; state-changing calls echo it in a header. */
+function csrfToken(): string | undefined {
+  return document.cookie.split('; ').find(c => c.startsWith('XSRF-TOKEN='))?.slice('XSRF-TOKEN='.length)
+}
+
+async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
+  const method = (init.method ?? 'GET').toUpperCase()
+  const headers = new Headers(init.headers)
+  if (method !== 'GET' && method !== 'HEAD') {
+    const token = csrfToken()
+    if (token) headers.set('X-XSRF-TOKEN', decodeURIComponent(token))
+  }
+  const res = await fetch(url, { ...init, headers, credentials: 'same-origin' })
+  if (res.status === 401 && !url.startsWith('/api/auth/login')) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
   if (!res.ok) {
     let msg = `${res.status} ${res.statusText}`
     try { msg = (await res.json()).error ?? msg } catch { /* not JSON */ }
@@ -59,7 +81,25 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 const qs = (params: Record<string, string | undefined>) =>
   new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][]).toString()
 
+const jsonBody = (method: string, body: unknown): RequestInit =>
+  ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+
 export const api = {
+  /** GET first so the XSRF-TOKEN cookie exists before the login POST. */
+  csrf: () => fetch('/api/auth/me', { credentials: 'same-origin' }).then(() => undefined),
+  me: () => request<Me>('/api/auth/me'),
+  login: (username: string, password: string) => request<Me>('/api/auth/login', jsonBody('POST', { username, password })),
+  logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<void>('/api/auth/password', jsonBody('POST', { currentPassword, newPassword })),
+
+  users: () => request<AppUser[]>('/api/users'),
+  createUser: (u: { username: string; displayName: string; role: Role; password: string }) =>
+    request<AppUser>('/api/users', jsonBody('POST', u)),
+  updateUser: (id: number, u: { displayName?: string; role?: Role; active?: boolean }) =>
+    request<AppUser>(`/api/users/${id}`, jsonBody('PUT', u)),
+  resetPassword: (id: number, password: string) => request<void>(`/api/users/${id}/password`, jsonBody('POST', { password })),
+
   departments: () => request<Department[]>('/api/masters/departments'),
   products: () => request<Product[]>('/api/masters/products'),
   freshness: () => request<Freshness>('/api/data/freshness'),
@@ -76,12 +116,11 @@ export const api = {
 
   reportTypes: () => request<ReportTypeInfo[]>('/api/reports/types'),
   runs: () => request<ReportRun[]>('/api/reports/runs'),
-  generate: (type: ReportTypeKey, from: string, to: string, dept?: string, part?: string, user?: string) =>
-    request<ReportRun>(`/api/reports/${type}/generate?${qs({ from, to, dept, part, user })}`, { method: 'POST' }),
-  signOff: (id: number, remarks: string, approvedBy?: string) =>
-    request<ReportRun>(`/api/reports/runs/${id}/sign-off`, {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ remarks, approvedBy }),
-    }),
+  generate: (type: ReportTypeKey, from: string, to: string, dept?: string, part?: string) =>
+    request<ReportRun>(`/api/reports/${type}/generate?${qs({ from, to, dept, part })}`, { method: 'POST' }),
+  /** approve=true signs the report as the signed-in user (the backend never takes the approver's name from the client). */
+  signOff: (id: number, remarks: string, approve: boolean) =>
+    request<ReportRun>(`/api/reports/runs/${id}/sign-off`, jsonBody('PUT', { remarks, approve })),
   downloadUrl: (id: number, format: 'pdf' | 'excel') => `/api/reports/runs/${id}/download?format=${format}`,
   runSchedule: (job: 'weekly' | 'monthly') => request<ReportRun[]>(`/api/schedule/run-now?job=${job}`, { method: 'POST' }),
 
