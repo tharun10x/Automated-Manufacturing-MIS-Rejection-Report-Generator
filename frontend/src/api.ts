@@ -47,7 +47,11 @@ export interface Recipient { id: number; reportType: ReportTypeKey; email: strin
 
 export type Role = 'VIEWER' | 'OFFICER' | 'APPROVER' | 'ADMIN'
 export const ROLES: Role[] = ['VIEWER', 'OFFICER', 'APPROVER', 'ADMIN']
-export interface Me { username: string; displayName: string; role: Role }
+export interface Me {
+  username: string; displayName: string; role: Role
+  /** false: signs in with Active Directory, so the password is changed in AD, not here */
+  localPassword: boolean
+}
 export interface AppUser {
   id: number; username: string; displayName: string; role: Role; active: boolean; createdAt: string; lastLoginAt: string | null
   /** false: the user signs in with Active Directory, so MIS cannot set their password */

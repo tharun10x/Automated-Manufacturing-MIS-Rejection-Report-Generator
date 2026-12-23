@@ -77,7 +77,9 @@ Every `/api/**` call requires a signed-in user (Spring Security, server-side ses
 
 On first start (empty `app_user` table) the backend creates `admin`, `approver`, `officer` and `viewer`.
 Their password is `MIS_SECURITY_INITIAL_PASSWORD` if you set it before starting; otherwise each gets a random
-password that is printed **once** in the startup log (look for "Created initial MIS users"). Change them after signing in.
+password that is printed **once** in the startup log (look for "Created initial MIS users"). Change them after signing in
+with **Change password** in the top bar (current password, then the new one twice; at least 8 characters). Admins can
+also reset anyone's password from the **Users** tab. In Active Directory mode, AD users change their password in AD as usual.
 
 ```powershell
 $env:MIS_SECURITY_INITIAL_PASSWORD = "choose-a-strong-one"
@@ -222,7 +224,7 @@ All endpoints need a signed-in session except login and `/actuator/health`. Requ
 | POST | `/api/auth/logout` | signed in | End the session |
 | GET | `/api/auth/me` | signed in | Current user and role |
 | GET | `/api/auth/mode` | anyone | `{mode}`: `local` or `ad`, so the login page knows which password to ask for |
-| POST | `/api/auth/password` | signed in | `{currentPassword, newPassword}` |
+| POST | `/api/auth/password` | signed in | Change your own password `{currentPassword, newPassword}`; new must differ and be 8-72 characters |
 | GET | `/api/imports`, `/api/imports/{id}/errors.csv` | Viewer | Import history, rejected rows |
 | POST | `/api/imports/{production\|inspection}` | Officer | Upload a CSV or XLSX file (multipart `file`) |
 | GET | `/api/dashboard?from&to&dept&part` | Viewer | Dashboard data |

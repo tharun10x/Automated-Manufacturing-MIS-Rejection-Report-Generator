@@ -37,8 +37,11 @@ public class AuthController {
 
     public record LoginRequest(String username, String password) {}
 
-    public record Me(String username, String displayName, Role role) {
-        static Me of(AppUser u) { return new Me(u.getUsername(), u.getDisplayName(), u.getRole()); }
+    /** localPassword=false: the user signs in with Active Directory, so the password cannot be changed in MIS. */
+    public record Me(String username, String displayName, Role role, boolean localPassword) {}
+
+    private Me toMe(AppUser u) {
+        return new Me(u.getUsername(), u.getDisplayName(), u.getRole(), userService.hasLocalPassword(u.getUsername()));
     }
 
     /** Public: tells the login page whether to ask for the company (AD) password or the MIS password. */
@@ -76,12 +79,12 @@ public class AuthController {
         contextRepository.saveContext(context, request, response);
 
         userService.recordLogin(username);
-        return ResponseEntity.ok(Me.of(userService.byUsername(username)));
+        return ResponseEntity.ok(toMe(userService.byUsername(username)));
     }
 
     @GetMapping("/me")
     public Me me() {
-        return Me.of(userService.byUsername(currentUser.username()));
+        return toMe(userService.byUsername(currentUser.username()));
     }
 
     @PostMapping("/password")

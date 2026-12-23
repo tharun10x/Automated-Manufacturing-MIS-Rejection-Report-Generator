@@ -39,7 +39,8 @@ class AdModeTest {
 
     @Test
     void onlyTheBreakGlassAdminIsSeededAndKeepsItsLocalPassword() throws Exception {
-        login("admin", PASSWORD).andExpect(status().isOk()).andExpect(jsonPath("$.role").value("ADMIN"));
+        login("admin", PASSWORD).andExpect(status().isOk()).andExpect(jsonPath("$.role").value("ADMIN"))
+                .andExpect(jsonPath("$.localPassword").value(true));
         // approver/officer/viewer demo accounts are not created in AD mode, and "approver" is not a local account
         login("approver", PASSWORD).andExpect(status().isUnauthorized());
     }

@@ -372,3 +372,18 @@ td.empty-row { color: var(--color-muted); padding: var(--space-lg) var(--space-s
   .login-glass { background: var(--color-paper-2); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 .login-form label.block { margin-top: 0; }
+
+/* ---------- modal dialog (change password) */
+.dialog {
+  width: min(92vw, 420px); padding: 0; border: var(--rule-hair) solid var(--color-rule);
+  border-top: var(--rule-brand) solid var(--color-accent); border-radius: 8px;
+  background: var(--color-paper-2); color: var(--color-ink);
+  box-shadow: 0 24px 60px -20px rgb(0 0 0 / 0.45);
+}
+.dialog::backdrop { background: rgb(20 20 20 / 0.45); }
+.dialog form { display: flex; flex-direction: column; gap: var(--space-sm); padding: var(--space-lg); }
+.dialog h2 { margin: 0; font-family: var(--font-display); font-weight: 600; font-size: var(--text-xl); }
+.dialog label.block { margin-top: 0; }
+.dialog input { width: 100%; }
+.dialog .note { margin: calc(-1 * var(--space-2xs)) 0 0; }
+.dialog .actions { display: flex; gap: var(--space-xs); margin-top: var(--space-2xs); }

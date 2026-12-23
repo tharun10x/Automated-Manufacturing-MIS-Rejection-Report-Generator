@@ -7,6 +7,7 @@ import ImportsPage from './pages/ImportsPage'
 import SettingsPage from './pages/SettingsPage'
 import UsersPage from './pages/UsersPage'
 import LoginPage from './pages/LoginPage'
+import ChangePasswordDialog from './ChangePasswordDialog'
 
 type Tab = 'dashboard' | 'reports' | 'imports' | 'settings' | 'users'
 
@@ -51,6 +52,7 @@ function Shell() {
   const [tab, setTab] = useState<Tab>('dashboard')
   const [freshness, setFreshness] = useState<Freshness | null>(null)
   const [apiDown, setApiDown] = useState(false)
+  const [changingPassword, setChangingPassword] = useState(false)
 
   const refreshFreshness = useCallback(() => {
     api.freshness().then(f => { setFreshness(f); setApiDown(false) }).catch(() => setApiDown(true))
@@ -76,10 +78,13 @@ function Shell() {
           </nav>
           <div className="user-menu">
             <span className="user-name" title={user.username}>{user.displayName}<span className="user-role">{ROLE_LABEL[user.role]}</span></span>
+            {user.localPassword && <button type="button" className="tab" onClick={() => setChangingPassword(true)}>Change password</button>}
             <button type="button" className="tab" onClick={logout}>Sign out</button>
           </div>
         </div>
       </header>
+
+      <ChangePasswordDialog open={changingPassword} onClose={() => setChangingPassword(false)} />
 
       <FreshnessBanner freshness={freshness} apiDown={apiDown} onImport={() => setTab('imports')} />
 

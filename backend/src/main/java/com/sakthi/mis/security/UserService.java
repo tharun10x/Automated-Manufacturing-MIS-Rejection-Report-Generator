@@ -101,6 +101,8 @@ public class UserService {
         AppUser u = byUsername(username);
         if (current == null || !encoder.matches(current, u.getPasswordHash()))
             throw new IllegalArgumentException("Current password is incorrect");
+        if (next != null && next.equals(current))
+            throw new IllegalArgumentException("New password must be different from the current one");
         u.setPasswordHash(encode(next));
         users.save(u);
     }

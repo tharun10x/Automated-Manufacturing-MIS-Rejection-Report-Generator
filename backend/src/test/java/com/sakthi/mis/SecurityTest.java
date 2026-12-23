@@ -160,6 +160,38 @@ class SecurityTest {
     // ------------------------------------------------------------------ helpers
 
     @Test
+    void userChangesOwnPassword() throws Exception {
+        MockHttpSession admin = login("admin");
+        mvc.perform(post("/api/users").session(admin).with(csrf()).contentType("application/json")
+                        .content("{\"username\":\"pwuser\",\"displayName\":\"Password User\",\"role\":\"VIEWER\",\"password\":\"" + PASSWORD + "\"}"))
+                .andExpect(status().isOk());
+
+        MockHttpSession s = login("pwuser");
+        mvc.perform(get("/api/auth/me").session(s)).andExpect(jsonPath("$.localPassword").value(true));
+
+        changePassword(s, "wrong-current", "Brand-New-Pass-1").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Current password is incorrect"));
+        changePassword(s, PASSWORD, "short").andExpect(status().isBadRequest());
+        changePassword(s, PASSWORD, PASSWORD).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/auth/password").session(s).contentType("application/json")   // no CSRF token
+                        .content("{\"currentPassword\":\"" + PASSWORD + "\",\"newPassword\":\"Brand-New-Pass-1\"}"))
+                .andExpect(status().isForbidden());
+
+        changePassword(s, PASSWORD, "Brand-New-Pass-1").andExpect(status().isOk());
+        mvc.perform(post("/api/auth/login").with(csrf()).contentType("application/json")
+                        .content("{\"username\":\"pwuser\",\"password\":\"" + PASSWORD + "\"}"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/login").with(csrf()).contentType("application/json")
+                        .content("{\"username\":\"pwuser\",\"password\":\"Brand-New-Pass-1\"}"))
+                .andExpect(status().isOk());
+    }
+
+    private org.springframework.test.web.servlet.ResultActions changePassword(MockHttpSession s, String current, String next) throws Exception {
+        return mvc.perform(post("/api/auth/password").session(s).with(csrf()).contentType("application/json")
+                .content("{\"currentPassword\":\"" + current + "\",\"newPassword\":\"" + next + "\"}"));
+    }
+
+    @Test
     void defaultModeIsLocal() throws Exception {
         mvc.perform(get("/api/auth/mode")).andExpect(status().isOk()).andExpect(jsonPath("$.mode").value("local"));
     }
