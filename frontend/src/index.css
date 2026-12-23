@@ -33,7 +33,18 @@ a:hover { color: var(--color-ink); }
   min-height: var(--topbar-h);
   display: flex; align-items: stretch; justify-content: space-between; gap: var(--space-lg);
 }
-.brand { display: flex; flex-direction: column; justify-content: center; padding-block: var(--space-xs); }
+.brand { display: flex; align-items: center; gap: var(--space-sm); padding-block: var(--space-xs); }
+/* Sakthi Auto logo for the dark bar: high-res transparent trident + the wordmark as light text */
+.brand-logo { flex: none; display: flex; align-items: center; gap: 8px; }
+.brand-logo-mark { display: block; width: auto; height: 44px; }
+.brand-logo-word {
+  display: flex; flex-direction: column; line-height: 0.95;
+  font-family: var(--font-display); color: oklch(90% 0 0); text-transform: uppercase;
+}
+.brand-logo-word > :first-child { font-weight: 500; font-size: 17px; letter-spacing: 0.08em; }
+.brand-logo-word > :last-child { font-weight: 600; font-size: 23px; letter-spacing: 0.03em; }
+.brand-text { display: flex; flex-direction: column; justify-content: center; padding-left: var(--space-sm);
+  border-left: var(--rule-hair) solid color-mix(in oklab, var(--color-chrome-ink) 18%, transparent); }
 .brand-title {
   font-family: var(--font-display); font-weight: 600; font-size: var(--text-lg); line-height: 1.1;
   color: var(--color-chrome-ink);
@@ -255,6 +266,8 @@ td.empty-row { color: var(--color-muted); padding: var(--space-lg) var(--space-s
   .topbar-inner { flex-direction: column; align-items: stretch; gap: 0; }
   .tab { min-height: 44px; }
   .ruled-cols > * + * { border-left: 0; }
+  .topbar .user-menu { margin-left: 0; flex-wrap: nowrap; border-top: var(--rule-hair) solid color-mix(in oklab, var(--color-chrome-ink) 14%, transparent); }
+  .topbar .user-name { align-items: flex-start; border-left: 0; padding-inline: 0 var(--space-sm); margin-right: auto; }
 }
 .nowrap { white-space: nowrap; font-variant-numeric: tabular-nums; }
 

@@ -65,8 +65,14 @@ function Shell() {
       <header className="topbar">
         <div className="topbar-inner">
           <div className="brand">
-            <span className="brand-title">Manufacturing MIS</span>
-            <span className="brand-sub">Foundry, Machine Shop and Rejection reports</span>
+            <span className="brand-logo" role="img" aria-label="Sakthi Auto">
+              <img className="brand-logo-mark" src="/sakthi-trident.png" alt="" width={30} height={44} />
+              <span className="brand-logo-word" aria-hidden="true"><span>SAKTHI</span><span>AUTO</span></span>
+            </span>
+            <div className="brand-text">
+              <span className="brand-title">Manufacturing MIS</span>
+              <span className="brand-sub">Foundry, Machine Shop and Rejection reports</span>
+            </div>
           </div>
           <nav className="tabs" aria-label="Screens">
             {tabs.map(t => (
