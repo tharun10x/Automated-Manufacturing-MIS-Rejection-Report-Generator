@@ -10,7 +10,7 @@ public record MisProperties(
         @DefaultValue("Plant MIS") String companyName,
         @DefaultValue("Foundry & Machine Shop") String plantName,
         @DefaultValue("./storage/reports") String storageDir,
-        @DefaultValue("http://localhost:5173") String corsOrigins,
+        @DefaultValue("http://localhost:5173,http://127.0.0.1:5173") String corsOrigins,
         @DefaultValue Schedule schedule,
         @DefaultValue Mail mail,
         @DefaultValue Alerts alerts,

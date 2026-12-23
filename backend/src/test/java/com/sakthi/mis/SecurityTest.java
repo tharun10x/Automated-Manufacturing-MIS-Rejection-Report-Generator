@@ -192,6 +192,18 @@ class SecurityTest {
     }
 
     @Test
+    void signInWorksFromLocalhostAnd127ButNotOtherSites() throws Exception {
+        for (String origin : new String[]{"http://localhost:5173", "http://127.0.0.1:5173"}) {
+            mvc.perform(post("/api/auth/login").header("Origin", origin).with(csrf()).contentType("application/json")
+                            .content("{\"username\":\"viewer\",\"password\":\"" + PASSWORD + "\"}"))
+                    .andExpect(status().isOk());
+        }
+        mvc.perform(post("/api/auth/login").header("Origin", "http://evil.example").with(csrf()).contentType("application/json")
+                        .content("{\"username\":\"viewer\",\"password\":\"" + PASSWORD + "\"}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void defaultModeIsLocal() throws Exception {
         mvc.perform(get("/api/auth/mode")).andExpect(status().isOk()).andExpect(jsonPath("$.mode").value("local"));
     }

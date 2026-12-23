@@ -207,6 +207,7 @@ Map the PMS column names to the import names using SQL aliases. The connector re
 | `mis.schedule.weekly-cron` / `monthly-cron` | Mon 09:00 / 2nd 09:00 | Report schedule (IST) |
 | `mis.mail.enabled` | false | Email scheduled reports |
 | `mis.storage-dir` | ./storage/reports | Where generated files are archived |
+| `mis.cors-origins` (env `MIS_CORS_ORIGINS`) | http://localhost:5173, http://127.0.0.1:5173 | Addresses the UI may be opened from. Add the PC's LAN address (e.g. `http://192.168.1.20:5173`) to demo from another device, otherwise sign-in there gets 403 |
 | `mis.security.initial-password` (env `MIS_SECURITY_INITIAL_PASSWORD`) | empty (random per user) | Password for the four users created on first start |
 | `mis.security.mode` (env `MIS_SECURITY_MODE`) | local | `local` or `ad`; see [Active Directory](#switching-sign-in-to-active-directory--ldap) |
 | `mis.security.ad-domain`, `ad-url`, `ad-root-dn`, `local-accounts` | empty, empty, empty, admin | Active Directory settings, used only in `ad` mode |
