@@ -42,7 +42,7 @@ public class ReportService {
         this.excelWriter = excelWriter;
         this.pdfWriter = pdfWriter;
         this.runRepo = runRepo;
-        this.storage = Path.of(props.storageDir()).toAbsolutePath();
+        this.storage = Path.of(props.storageDir()).toAbsolutePath().normalize();
         Files.createDirectories(storage);
     }
 
@@ -116,7 +116,19 @@ public class ReportService {
     public Path file(ReportRun run, String format) {
         String name = "pdf".equalsIgnoreCase(format) ? run.getPdfFile() : run.getExcelFile();
         if (name == null) throw new IllegalArgumentException("No " + format + " file for run " + run.getId());
-        return storage.resolve(name);
+        return inStorage(name);
+    }
+
+    /** Resolves a report file name and refuses anything that is not a direct child of the storage directory. */
+    private Path inStorage(String name) {
+        Path p = storage.resolve(name).normalize();
+        if (!storage.equals(p.getParent())) throw new IllegalArgumentException("Invalid report file name");
+        return p;
+    }
+
+    /** Department / part codes become part of the file name: keep only safe characters. */
+    private static String safeToken(String s) {
+        return s.replaceAll("[^A-Za-z0-9-]", "_");
     }
 
     public ReportRun markEmailed(ReportRun run) {
@@ -126,15 +138,15 @@ public class ReportService {
 
     private void writeFiles(ReportRun run, ReportDocument doc) throws IOException {
         String base = run.getReportType().toLowerCase(Locale.ROOT) + "_" + run.getPeriodFrom() + "_" + run.getPeriodTo()
-                + (run.getDepartmentCode() != null && ReportType.valueOf(run.getReportType()).fixedDept() == null ? "_" + run.getDepartmentCode() : "")
-                + (run.getPartNo() != null ? "_" + run.getPartNo() : "")
+                + (run.getDepartmentCode() != null && ReportType.valueOf(run.getReportType()).fixedDept() == null ? "_" + safeToken(run.getDepartmentCode()) : "")
+                + (run.getPartNo() != null ? "_" + safeToken(run.getPartNo()) : "")
                 + "_" + LocalDateTime.now().format(FILE_STAMP);
         String xlsx = base + ".xlsx";
         String pdf = base + ".pdf";
-        try (OutputStream out = Files.newOutputStream(storage.resolve(xlsx))) {
+        try (OutputStream out = Files.newOutputStream(inStorage(xlsx))) {
             excelWriter.write(doc, out);
         }
-        try (OutputStream out = Files.newOutputStream(storage.resolve(pdf))) {
+        try (OutputStream out = Files.newOutputStream(inStorage(pdf))) {
             pdfWriter.write(doc, out);
         }
         run.setExcelFile(xlsx);
