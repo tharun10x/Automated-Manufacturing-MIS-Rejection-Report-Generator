@@ -8,6 +8,8 @@ Takes production and quality data exported from the PMS and turns it into standa
 
 Each report comes as both PDF and Excel. They can be generated on demand or on a schedule, archived, reviewed with remarks, approved, and emailed out.
 
+Access is behind a sign-in page with four roles (Viewer, Officer, Approver, Admin); see [Sign-in and roles](#sign-in-and-roles). Sign-in with the company's Active Directory is built in (off by default) and is switched on with a setting once IT provides the server details; see [Switching sign-in to Active Directory / LDAP](#switching-sign-in-to-active-directory--ldap).
+
 ```
 PMS (CSV / Excel export, or DB view via JDBC)
    │  import + validation (bad rows -> error report, duplicates skipped)
@@ -23,7 +25,8 @@ Reporting model (PostgreSQL / H2)  ──►  Dashboard (React)
 | Path | What |
 | --- | --- |
 | `backend/` | Spring Boot 3.3 / Java 21 API: import, KPIs, report generation, scheduler, mail |
-| `frontend/` | React + TypeScript (Vite) officer UI: dashboard, reports, imports, distribution lists |
+| `frontend/` | React + TypeScript (Vite) UI: sign-in, dashboard, reports, imports, distribution lists, users |
+| `backend/.../security/` | Spring Security config, login/logout API, roles, initial users, login throttle |
 | `tools/generate_pms_data.py` | Synthetic PMS data generator with realistic patterns |
 | `data/sample/` | Generated sample `production.csv` and `inspection.csv` (6 months) |
 | `docker-compose.yml` | Optional PostgreSQL + MailHog |
@@ -39,7 +42,7 @@ cd backend
 mvn spring-boot:run
 ```
 
-The API comes up at http://localhost:8080 and Flyway creates the schema and master data. In IntelliJ, open `backend/pom.xml` as a project and run `MisApplication`.
+The API comes up at http://localhost:8080 and Flyway creates the schema, master data and the users table. On the first start it also creates four users and prints their passwords once in the log (see [Sign-in and roles](#sign-in-and-roles); set `MIS_SECURITY_INITIAL_PASSWORD` first if you want to choose the password). In IntelliJ, open `backend/pom.xml` as a project and run `MisApplication`.
 
 **2. Frontend**
 
@@ -49,16 +52,92 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. The dev server proxies `/api` to the backend.
+Open http://localhost:5173 and sign in (for example as `admin`). The dev server proxies `/api` to the backend.
 
-**3. Load data.** Go to **PMS Data Import** and upload `data/sample/production.csv`, then `data/sample/inspection.csv`. The inspection file has about 11.7k rows, so expect it to take a few seconds.
+**3. Load data.** Signed in as `officer` or `admin`, go to **PMS Data Import** and upload `data/sample/production.csv`, then `data/sample/inspection.csv`. The inspection file has about 11.7k rows, so expect it to take a few seconds.
 
 **4. Use it**
 - **Dashboard:** period presets, department/part filters, KPI tiles with change vs. the previous period, daily trend, defect Pareto. Click a product row to drill into that part.
-- **Reports:** each report card is pre-filled with last week or last month. Click **Generate**, then **Review** to add remarks and approve. Approving rebuilds the PDF with the sign-off.
-- **Run weekly job now** triggers the scheduler immediately, so the demo doesn't have to wait for Monday.
+- **Reports:** each report card is pre-filled with last week or last month. An officer clicks **Generate**; an approver opens **Review** to add remarks and approve. Approving signs the report with the approver's name and rebuilds the PDF with the sign-off.
+- **Run weekly job now** (admin only) triggers the scheduler immediately, so the demo doesn't have to wait for Monday.
+- **Users** (admin only): add users, change roles, disable accounts, reset passwords.
 
 To regenerate sample data: `python tools/generate_pms_data.py --days 365`
+
+## Sign-in and roles
+
+Every `/api/**` call requires a signed-in user (Spring Security, server-side session + CSRF token).
+
+| Role | Can |
+| --- | --- |
+| Viewer | Dashboard, report previews, report archive and downloads, import history |
+| Officer | Viewer + upload PMS files, generate reports |
+| Approver | Officer + add remarks and approve DRAFT reports (signed as the logged-in user) |
+| Admin | Everything + distribution lists, "run job now", user management (Users tab) |
+
+On first start (empty `app_user` table) the backend creates `admin`, `approver`, `officer` and `viewer`.
+Their password is `MIS_SECURITY_INITIAL_PASSWORD` if you set it before starting; otherwise each gets a random
+password that is printed **once** in the startup log (look for "Created initial MIS users"). Change them after signing in.
+
+```powershell
+$env:MIS_SECURITY_INITIAL_PASSWORD = "choose-a-strong-one"
+mvn spring-boot:run
+```
+
+Approved reports are final, and approval is refused if the PMS data for that period changed after the draft was
+generated (regenerate and review first). The H2 web console is only available with the `dev` profile, for admins.
+
+## Switching sign-in to Active Directory / LDAP
+
+The app has two sign-in modes, chosen with one setting:
+
+| `mis.security.mode` (env `MIS_SECURITY_MODE`) | Who checks the password |
+| --- | --- |
+| `local` **(default)** | MIS itself, against the passwords stored in the MIS database |
+| `ad` | The company Active Directory: staff sign in with their normal Windows username and password |
+
+> **Status:** the `ad` mode is built into the app. We don't have Sakthi Auto's AD server details yet (domain name,
+> domain controller address, certificate), so the app runs in `local` mode. Once the company's IT team shares them,
+> signing in with company accounts is a configuration change, with no code change needed.
+
+**How `ad` mode works**
+
+- AD checks the password. MIS still decides **who may use MIS and with which role**: the admin adds each person in the
+  **Users** tab with their Windows username (for example `rkumar`) and a role. No password is entered for them;
+  someone in AD but not in the Users tab cannot sign in.
+- Accounts listed in `mis.security.local-accounts` (default: `admin`) keep their MIS password and never go to AD.
+  This is backup access, so an admin can still sign in if AD is down.
+- On a fresh database only `admin` is created; the demo `approver`, `officer` and `viewer` accounts are skipped.
+- MIS cannot change or reset the password of an AD user; that is done in AD as usual.
+- Unchanged: the role checks, the 5-attempt lock, the 8-hour session, and the approver name printed on reports.
+- The login page shows "Use your company Windows username and password" in this mode.
+
+**Turning it on, once IT provides the details**
+
+```powershell
+$env:MIS_SECURITY_MODE = "ad"
+$env:MIS_AD_DOMAIN     = "corp.example.com"                    # the AD domain
+$env:MIS_AD_URL        = "ldaps://dc01.corp.example.com:636"   # domain controller (LDAPS = encrypted)
+# optional:
+$env:MIS_AD_ROOT_DN    = "DC=corp,DC=example,DC=com"           # where to look up users, if IT says so
+$env:MIS_SECURITY_LOCAL_ACCOUNTS = "admin"                     # comma-separated backup local accounts
+mvn spring-boot:run
+```
+
+If `ad` mode is set without the domain or URL, the backend refuses to start and names the missing setting. If the
+domain controller's certificate is from the company's own certificate authority, import that CA certificate into
+the Java trust store first, or LDAPS connections will fail.
+
+**What to ask the company IT team:** the AD domain name, the domain controller address (LDAPS, port 636), the
+username format staff type (`rkumar` or `rkumar@corp.example.com`), and the CA certificate if needed.
+
+**Possible later step: roles from AD groups.** Roles could also come from AD groups (for example `MIS-Approvers`) instead of the
+Users tab, so IT manages access. That needs those groups created in AD first, plus a small change in
+`SecurityConfig.authenticationManager`.
+
+**Tested so far:** `AdModeTest` runs `ad` mode against a closed local port (no real AD). It checks the backup admin
+login, that AD users need no MIS password and can't have one set, and that an unreachable AD gives "invalid username or
+password". A real AD sign-in can only be tested against the company's AD, ideally a test domain controller first.
 
 ## PostgreSQL and email (optional)
 
@@ -126,24 +205,56 @@ Map the PMS column names to the import names using SQL aliases. The connector re
 | `mis.schedule.weekly-cron` / `monthly-cron` | Mon 09:00 / 2nd 09:00 | Report schedule (IST) |
 | `mis.mail.enabled` | false | Email scheduled reports |
 | `mis.storage-dir` | ./storage/reports | Where generated files are archived |
+| `mis.security.initial-password` (env `MIS_SECURITY_INITIAL_PASSWORD`) | empty (random per user) | Password for the four users created on first start |
+| `mis.security.mode` (env `MIS_SECURITY_MODE`) | local | `local` or `ad`; see [Active Directory](#switching-sign-in-to-active-directory--ldap) |
+| `mis.security.ad-domain`, `ad-url`, `ad-root-dn`, `local-accounts` | empty, empty, empty, admin | Active Directory settings, used only in `ad` mode |
+| `server.servlet.session.timeout` | 8h | Idle time before a user must sign in again |
+| Profile `dev` | off | Enables the H2 web console (admin only) and H2 `AUTO_SERVER` |
 
 ## API summary
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| POST | `/api/imports/{production\|inspection}` | Upload a CSV or XLSX file (multipart `file`) |
-| GET | `/api/imports`, `/api/imports/{id}/errors.csv` | Import history, rejected rows |
-| GET | `/api/dashboard?from&to&dept&part` | Dashboard data |
-| GET | `/api/data/freshness` | Latest loaded dates and missing shifts |
-| GET | `/api/reports/types` | Report types with default periods |
-| POST | `/api/reports/{type}/generate?from&to&dept&part` | Generate PDF + Excel |
-| GET | `/api/reports/runs`, `/api/reports/runs/{id}/download?format=pdf\|excel` | Archive, download |
-| PUT | `/api/reports/runs/{id}/sign-off` | `{remarks, approvedBy}` |
-| POST | `/api/schedule/run-now?job=weekly\|monthly` | Trigger the scheduler |
+All endpoints need a signed-in session except login and `/actuator/health`. Requests other than GET must send the
+`X-XSRF-TOKEN` header with the value of the `XSRF-TOKEN` cookie (the frontend does this). Roles include the ones below them.
+
+| Method | Path | Role | Purpose |
+| --- | --- | --- | --- |
+| POST | `/api/auth/login` | anyone | `{username, password}`; starts a session. 5 wrong passwords lock the username for 5 minutes |
+| POST | `/api/auth/logout` | signed in | End the session |
+| GET | `/api/auth/me` | signed in | Current user and role |
+| GET | `/api/auth/mode` | anyone | `{mode}`: `local` or `ad`, so the login page knows which password to ask for |
+| POST | `/api/auth/password` | signed in | `{currentPassword, newPassword}` |
+| GET | `/api/imports`, `/api/imports/{id}/errors.csv` | Viewer | Import history, rejected rows |
+| POST | `/api/imports/{production\|inspection}` | Officer | Upload a CSV or XLSX file (multipart `file`) |
+| GET | `/api/dashboard?from&to&dept&part` | Viewer | Dashboard data |
+| GET | `/api/data/freshness` | Viewer | Latest loaded dates and missing shifts |
+| GET | `/api/reports/types` | Viewer | Report types with default periods |
+| POST | `/api/reports/{type}/generate?from&to&dept&part` | Officer | Generate PDF + Excel (generated by = signed-in user) |
+| GET | `/api/reports/runs`, `/api/reports/runs/{id}/download?format=pdf\|excel` | Viewer | Archive, download |
+| PUT | `/api/reports/runs/{id}/sign-off` | Approver | `{remarks, approve}`; DRAFT reports only, approved by = signed-in user |
+| GET/POST/DELETE | `/api/schedule/recipients`, `/api/schedule/recipients/{id}` | Admin | Distribution lists |
+| POST | `/api/schedule/run-now?job=weekly\|monthly` | Admin | Trigger the scheduler |
+| GET/POST | `/api/users` | Admin | List or create users `{username, displayName, role, password}` |
+| PUT | `/api/users/{id}` | Admin | `{displayName, role, active}`; you can't change your own role or disable the last admin |
+| POST | `/api/users/{id}/password` | Admin | Reset a user's password `{password}` |
+
+Errors: 401 not signed in, 403 role not allowed (or missing CSRF token), 409 report already approved or its data
+changed since the draft, 429 login locked.
+
+## Security changes (latest round)
+
+- Added Spring Security with session login, CSRF protection, role checks on every endpoint and BCrypt password hashes (`V3__users.sql`).
+- The report's "generated by" and "approved by" come from the session; the browser can no longer set them.
+- Sign-off only works on DRAFT reports and is refused if the period's PMS data changed after the draft was generated
+  (content hash stored in `V4__report_content_hash.sql`). Drafts created before this change must be regenerated before approval.
+- `dept` / `part` values are sanitised before they become file names, and every report file must resolve inside `mis.storage-dir` (fixes a path traversal).
+- H2 console and `AUTO_SERVER` moved to the `dev` profile.
+- Added the `local` / `ad` sign-in switch (`mis.security.mode`, default `local`) for the company Active Directory.
+- Tests: `SecurityTest` covers the role matrix, CSRF, logout, sign-off rules and the path-traversal regression.
 
 ## Next steps
 
 - Replace the layouts with the organizers' **approved report formats**. Content is built in `ReportBuilder` and styling lives in `ExcelReportWriter` / `PdfReportWriter`.
 - Add charts inside the Excel/PDF files (Pareto, trend). Today the charts appear only on the dashboard.
-- Add role-based login (HOD / QA / Management / Admin) with Spring Security.
+- Get the AD details from Sakthi Auto IT, set `MIS_SECURITY_MODE=ad` and test against their domain controller (see [Switching sign-in to Active Directory / LDAP](#switching-sign-in-to-active-directory--ldap)).
+- Set `server.servlet.session.cookie.secure: true` once the app is served over HTTPS.
 - Add threshold alert emails, saved filter presets, and a mobile layout.
