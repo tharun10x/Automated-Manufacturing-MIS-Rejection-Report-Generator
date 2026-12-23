@@ -30,7 +30,7 @@ Reporting model (PostgreSQL / H2)  ──►  Dashboard (React)
 | `tools/generate_pms_data.py` | Synthetic PMS data generator with realistic patterns |
 | `data/sample/` | Generated sample `production.csv` and `inspection.csv` (6 months) |
 | `docker-compose.yml` | Optional PostgreSQL + MailHog |
-| `image.png`, `sakthi-trident.png` | Original Sakthi Auto logo artwork. Web copies live in `frontend/public/` (`sakthi-logo.png` for the login page, `sakthi-trident.png` for the top bar) |
+| `frontend/public/` | Sakthi Auto logos: `sakthi-logo.png` (login page) and `sakthi-trident.png` (top bar) |
 
 ## Run it (Windows)
 
@@ -249,7 +249,7 @@ All endpoints need a signed-in session except login and `/actuator/health`. Requ
 | PUT | `/api/users/{id}` | Admin | `{displayName, role, active}`; you can't change your own role or disable the last admin |
 | POST | `/api/users/{id}/password` | Admin | Reset a user's password `{password}` |
 
-Errors: 401 not signed in, 403 role not allowed (or missing CSRF token), 409 report already approved or its data
+Periods (`from`/`to`) can be at most 366 days. Errors: 400 invalid input (for example a period longer than a year), 401 not signed in, 403 role not allowed (or missing CSRF token), 409 report already approved or its data
 changed since the draft, 429 login locked.
 
 ## Recent changes
@@ -264,6 +264,7 @@ changed since the draft, 429 login locked.
 - H2 console and `AUTO_SERVER` moved to the `dev` profile.
 - Added the `local` / `ad` sign-in switch (`mis.security.mode`, default `local`) for the company Active Directory.
 - Sign-in works from both `localhost` and `127.0.0.1`; more addresses can be allowed with `MIS_CORS_ORIGINS`.
+- Dashboard, report preview and report generation accept a period of at most one year (366 days); longer ranges get a 400 with a clear message, so one request cannot overload the server.
 
 **Screens**
 - Split-screen login page with the Sakthi Auto logo, company summary, key figures and product lines.
@@ -272,8 +273,8 @@ changed since the draft, 429 login locked.
 - Tabs and buttons follow the user's role; admins get a **Users** tab to add users, change roles, disable accounts and reset passwords.
 - **Change password** dialog: current password, new password twice, checked while typing and again on the server.
 
-**Tests:** `SecurityTest` (role matrix, CSRF, logout, sign-off rules, password change, allowed origins, path-traversal
-regression), `AdModeTest` (Active Directory mode without a real server) and `EndToEndTest`. Run them with `mvn test`.
+**Tests:** `SecurityTest` (role matrix, CSRF, logout, sign-off rules, password change, allowed origins, one-year period
+limit, path-traversal regression), `AdModeTest` (Active Directory mode without a real server) and `EndToEndTest`. Run them with `mvn test`.
 
 ## Next steps
 
@@ -283,7 +284,6 @@ regression), `AdModeTest` (Active Directory mode without a real server) and `End
 - Change the initial passwords, or set `MIS_SECURITY_INITIAL_PASSWORD` on a fresh database.
 
 **Security hardening (from the security audit)**
-- Limit the date range of report and dashboard requests (for example to one year) so a very long range cannot overload the server.
 - Limit the size of uploaded `.xlsx` files; today a whole workbook is loaded into memory.
 - Bind PostgreSQL and MailHog in `docker-compose.yml` to `127.0.0.1` so they are not reachable from the network.
 - Set `server.servlet.session.cookie.secure: true` once the app is served over HTTPS.

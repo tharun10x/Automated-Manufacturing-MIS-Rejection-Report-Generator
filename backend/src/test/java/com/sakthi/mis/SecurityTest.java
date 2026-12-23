@@ -204,6 +204,26 @@ class SecurityTest {
     }
 
     @Test
+    void periodsLongerThanOneYearAreRefused() throws Exception {
+        MockHttpSession viewer = login("viewer");
+        // 2024 is a leap year: 366 days is allowed, 367 is not
+        mvc.perform(get("/api/dashboard").session(viewer).param("from", "2024-01-01").param("to", "2024-12-31"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/dashboard").session(viewer).param("from", "2024-01-01").param("to", "2025-01-01"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("one year or less")));
+        mvc.perform(get("/api/dashboard").session(viewer).param("from", "1900-01-01").param("to", "2099-12-31"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/reports/MONTHLY_REJECTION/preview").session(viewer).param("from", "2023-01-01").param("to", "2024-12-31"))
+                .andExpect(status().isBadRequest());
+
+        MockHttpSession officer = login("officer");
+        mvc.perform(post("/api/reports/WEEKLY_FOUNDRY/generate").session(officer).with(csrf())
+                        .param("from", "2020-01-01").param("to", "2024-12-31"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void defaultModeIsLocal() throws Exception {
         mvc.perform(get("/api/auth/mode")).andExpect(status().isOk()).andExpect(jsonPath("$.mode").value("local"));
     }

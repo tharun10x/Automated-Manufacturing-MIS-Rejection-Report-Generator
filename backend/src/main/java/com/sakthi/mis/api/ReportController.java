@@ -51,7 +51,7 @@ public class ReportController {
                                   @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                                   @RequestParam(required = false) String dept,
                                   @RequestParam(required = false) String part) {
-        return reportService.preview(type, new ReportFilter(from, to, dept, part));
+        return reportService.preview(type, ReportFilter.requested(from, to, dept, part));
     }
 
     /** Generate now. Without from/to the default period (last week / last month) is used. */
@@ -62,7 +62,7 @@ public class ReportController {
                               @RequestParam(required = false) String dept,
                               @RequestParam(required = false) String part) {
         ReportFilter def = ReportService.defaultPeriod(type, LocalDate.now());
-        ReportFilter f = new ReportFilter(from != null ? from : def.from(), to != null ? to : def.to(), dept, part);
+        ReportFilter f = ReportFilter.requested(from != null ? from : def.from(), to != null ? to : def.to(), dept, part);
         return reportService.generate(type, f, "MANUAL", currentUser.signature());
     }
 

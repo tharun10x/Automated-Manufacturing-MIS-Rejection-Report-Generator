@@ -23,7 +23,7 @@ public class DashboardController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(required = false) String dept,
             @RequestParam(required = false) String part) {
-        return dashboardService.dashboard(new ReportFilter(from, to, dept, part));
+        return dashboardService.dashboard(ReportFilter.requested(from, to, dept, part));
     }
 
     @GetMapping("/data/freshness")
